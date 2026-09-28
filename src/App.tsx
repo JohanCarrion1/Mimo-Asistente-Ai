@@ -1,16 +1,17 @@
 import { useState, useEffect } from 'react';
 import SplashScreen from './components/SplashScreen';
+import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<'splash' | 'welcome' | 'chat'>('splash');
+  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'chat'>('splash');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   useEffect(() => {
     // Transición automática del splash screen después de 2 segundos
     if (currentScreen === 'splash') {
       const timer = setTimeout(() => {
-        setCurrentScreen('welcome');
+        setCurrentScreen('login');
       }, 2000);
       return () => clearTimeout(timer);
     }
@@ -19,6 +20,11 @@ export default function App() {
   // Splash Screen
   if (currentScreen === 'splash') {
     return <SplashScreen />;
+  }
+
+  // Login Screen
+  if (currentScreen === 'login') {
+    return <LoginScreen onLogin={() => setCurrentScreen('welcome')} />;
   }
 
   // Welcome Screen
