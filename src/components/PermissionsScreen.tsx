@@ -1,8 +1,30 @@
+import { motion } from 'framer-motion';
+
 interface PermissionsScreenProps {
   onComplete: () => void;
 }
 
 export default function PermissionsScreen({ onComplete }: PermissionsScreenProps) {
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.08,
+        delayChildren: 0.1,
+      },
+    },
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 15 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: { duration: 0.4, ease: 'easeOut' },
+    },
+  };
+
   const requestPermissions = async () => {
     // Solicitar permisos reales del navegador
     const permissionRequests = [];
@@ -132,15 +154,26 @@ export default function PermissionsScreen({ onComplete }: PermissionsScreenProps
   return (
     <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] px-6 py-8">
       {/* Título */}
-      <div className="text-center mb-10">
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: 'easeOut' }}
+        className="text-center mb-10"
+      >
         <h1 className="text-white text-3xl font-bold">Kai usa estos permisos</h1>
-      </div>
+      </motion.div>
 
       {/* Lista de permisos */}
-      <div className="flex-1 space-y-1 overflow-y-auto">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+        className="flex-1 space-y-1 overflow-y-auto"
+      >
         {permissions.map((permission, index) => (
-          <div
+          <motion.div
             key={index}
+            variants={itemVariants}
             className="flex items-start gap-4 py-4"
           >
             <div className="flex-shrink-0 w-11 h-11 rounded-2xl bg-white/5 flex items-center justify-center">
@@ -154,19 +187,25 @@ export default function PermissionsScreen({ onComplete }: PermissionsScreenProps
                 {permission.description}
               </p>
             </div>
-          </div>
+          </motion.div>
         ))}
-      </div>
+      </motion.div>
 
       {/* Botón Continuar */}
-      <div className="pt-6">
-        <button
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.6 }}
+        className="pt-6"
+      >
+        <motion.button
           onClick={requestPermissions}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-all active:scale-[0.98] shadow-lg shadow-blue-500/20"
+          whileTap={{ scale: 0.97 }}
+          className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-500/20"
         >
           Continuar
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

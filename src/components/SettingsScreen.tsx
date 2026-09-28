@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -140,8 +141,9 @@ function SettingsItem({
   onClick: () => void;
 }) {
   return (
-    <button
+    <motion.button
       onClick={onClick}
+      whileTap={{ scale: 0.98 }}
       className="w-full flex items-center justify-between px-5 py-4 hover:bg-white/5 transition-colors border-b border-white/5 last:border-b-0"
     >
       <span className="text-white text-base">{title}</span>
@@ -158,7 +160,7 @@ function SettingsItem({
       >
         <polyline points="9 18 15 12 9 6" />
       </svg>
-    </button>
+    </motion.button>
   );
 }
 
@@ -176,13 +178,15 @@ function SettingsToggleItem({
       <span className="text-white text-base">{title}</span>
       <button
         onClick={() => onChange(!enabled)}
-        className={`relative w-12 h-7 rounded-full transition-colors ${
+        className={`relative w-12 h-7 rounded-full transition-colors duration-200 ${
           enabled ? 'bg-[#3B82F6]' : 'bg-white/20'
         }`}
       >
-        <div
-          className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow-md transition-transform ${
-            enabled ? 'translate-x-5' : 'translate-x-0.5'
+        <motion.div
+          layout
+          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+          className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow-md ${
+            enabled ? 'left-5' : 'left-0.5'
           }`}
         />
       </button>

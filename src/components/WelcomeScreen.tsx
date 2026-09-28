@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 
 interface WelcomeScreenProps {
   onComplete: () => void;
@@ -7,6 +8,26 @@ interface WelcomeScreenProps {
 export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
   const [showLangSelector, setShowLangSelector] = useState(false);
   const [selectedLang, setSelectedLang] = useState('Español (Latinoamérica)');
+
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.15,
+        delayChildren: 0.2,
+      },
+    },
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 20 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: { duration: 0.5, ease: 'easeOut' },
+    },
+  };
 
   const languages = [
     'Español (Latinoamérica)',
@@ -82,18 +103,24 @@ export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
       </div>
 
       {/* Contenido principal */}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 -mt-10">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+        className="flex-1 flex flex-col items-center justify-center px-8 -mt-10"
+      >
         {/* Nombre grande */}
-        <div className="relative mb-10">
+        <motion.div variants={itemVariants} className="relative mb-10">
           <h1 className="text-7xl font-bold bg-gradient-to-br from-blue-400 via-blue-500 to-purple-500 bg-clip-text text-transparent">
             Kai
           </h1>
           {/* Punto naranja decorativo */}
           <div className="absolute -top-1 -right-3 w-3 h-3 rounded-full bg-orange-500" />
-        </div>
+        </motion.div>
 
         {/* Bloques de información */}
         <div className="w-full max-w-md space-y-8">
+          <motion.div variants={itemVariants}>
           <InfoBlock
             icon={
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -124,21 +151,28 @@ export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
             title="Kai está aquí para ayudarte"
             description="Kai siempre está listo. Simplemente presiona el botón o habla para comenzar. Disfruta de una experiencia inteligente y fluida."
           />
+          </motion.div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Botón de continuar */}
-      <div className="px-8 pb-10 pt-4">
-        <button
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.6 }}
+        className="px-8 pb-10 pt-4"
+      >
+        <motion.button
           onClick={onComplete}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-all active:scale-[0.98] shadow-lg shadow-blue-500/20"
+          whileTap={{ scale: 0.97 }}
+          className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-500/20"
         >
           Comenzar
-        </button>
+        </motion.button>
         <p className="text-center text-white/30 text-xs mt-3">
           Al continuar, aceptas los términos y condiciones de Kai
         </p>
-      </div>
+      </motion.div>
     </div>
   );
 }

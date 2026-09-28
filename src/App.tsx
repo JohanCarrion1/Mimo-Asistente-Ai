@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
@@ -11,54 +12,132 @@ export default function App() {
 
   // Splash Screen
   if (currentScreen === 'splash') {
-    return <SplashScreen onStart={() => setCurrentScreen('login')} />;
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="splash"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3 }}
+        >
+          <SplashScreen onStart={() => setCurrentScreen('login')} />
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   // Login Screen
   if (currentScreen === 'login') {
-    return <LoginScreen onLogin={() => setCurrentScreen('welcome')} />;
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="login"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+        >
+          <LoginScreen onLogin={() => setCurrentScreen('welcome')} />
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   // Welcome Screen
   if (currentScreen === 'welcome') {
-    return <WelcomeScreen onComplete={() => setCurrentScreen('permissions')} />;
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="welcome"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+        >
+          <WelcomeScreen onComplete={() => setCurrentScreen('permissions')} />
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   // Permissions Screen
   if (currentScreen === 'permissions') {
-    return <PermissionsScreen onComplete={() => setCurrentScreen('chat')} />;
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="permissions"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+        >
+          <PermissionsScreen onComplete={() => setCurrentScreen('chat')} />
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   // Settings Screen
   if (currentScreen === 'settings') {
-    return <SettingsScreen onBack={() => setCurrentScreen('chat')} />;
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="settings"
+          initial={{ opacity: 0, x: 50 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 50 }}
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+        >
+          <SettingsScreen onBack={() => setCurrentScreen('chat')} />
+        </motion.div>
+      </AnimatePresence>
+    );
   }
 
   // Chat Screen
   return (
-    <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3 }}
+      className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden"
+    >
       {/* Overlay */}
-      {isDrawerOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 transition-opacity duration-300"
-          onClick={() => setIsDrawerOpen(false)}
-        />
-      )}
+      <AnimatePresence>
+        {isDrawerOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="fixed inset-0 bg-black/50 z-40"
+            onClick={() => setIsDrawerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Drawer */}
-      <div
-        className={`fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50 transform transition-transform duration-300 ease-out ${
-          isDrawerOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} />
-      </div>
+      <AnimatePresence>
+        {isDrawerOpen && (
+          <motion.div
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+            className="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50"
+          >
+            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Header */}
       <header className="flex items-center justify-between px-5 pt-5 pb-4">
         {/* Menú hamburguesa */}
-        <button
+        <motion.button
           onClick={() => setIsDrawerOpen(true)}
+          whileTap={{ scale: 0.9 }}
           className="p-2 rounded-full hover:bg-white/5 transition-colors"
         >
           <svg
@@ -75,7 +154,7 @@ export default function App() {
             <line x1="3" y1="12" x2="21" y2="12" />
             <line x1="3" y1="18" x2="21" y2="18" />
           </svg>
-        </button>
+        </motion.button>
 
         {/* Nombre Kai con punto naranja */}
         <div className="flex items-center gap-2">
@@ -164,15 +243,18 @@ export default function App() {
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 function SuggestionChip({ text }: { text: string }) {
   return (
-    <button className="bg-[#2A2A2A] text-white text-sm px-4 py-3 rounded-2xl text-left w-full hover:bg-[#333333] transition-colors">
+    <motion.button
+      whileTap={{ scale: 0.97 }}
+      className="bg-[#2A2A2A] text-white text-sm px-4 py-3 rounded-2xl text-left w-full hover:bg-[#333333] transition-colors"
+    >
       {text}
-    </button>
+    </motion.button>
   );
 }
 
