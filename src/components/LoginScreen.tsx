@@ -4,7 +4,8 @@ interface LoginScreenProps {
 
 export default function LoginScreen({ onLogin }: LoginScreenProps) {
   return (
-    <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] px-6 py-8">
+    <div className="min-h-screen bg-black flex items-center justify-center font-['Inter',sans-serif] px-6 py-8">
+      <div className="w-full max-w-md">
       {/* Header con icono y nombre */}
       <div className="flex items-center gap-3 mb-12">
         {/* Icono pequeño de Kai */}
@@ -146,6 +147,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
       <p className="text-center text-white/30 text-xs mt-6 px-4">
         Al continuar, aceptas los <span className="text-white/50 underline">Términos de Servicio</span> y la <span className="text-white/50 underline">Política de Privacidad</span> de Kai
       </p>
+      </div>
     </div>
   );
 }
