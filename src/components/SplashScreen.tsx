@@ -19,6 +19,15 @@ export default function SplashScreen({ onStart }: SplashScreenProps) {
   return (
     <div className="min-h-screen bg-black flex items-center justify-center">
       <div className="flex flex-col items-center gap-10">
+        {/* Texto BIENVENIDO */}
+        <h2
+          className={`text-white text-xl font-semibold tracking-[0.2em] uppercase transition-all duration-700 ease-out ${
+            isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2'
+          }`}
+        >
+          BIENVENIDO
+        </h2>
+
         <div
           className={`transition-all duration-700 ease-out ${
             isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
