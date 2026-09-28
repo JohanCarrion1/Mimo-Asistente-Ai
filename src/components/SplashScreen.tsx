@@ -62,6 +62,15 @@ export default function SplashScreen({ onStart }: SplashScreenProps) {
           </div>
         </div>
 
+        {/* Texto descriptivo */}
+        <p
+          className={`text-white/70 text-base font-light tracking-wide transition-all duration-700 delay-300 ${
+            isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+          }`}
+        >
+          Tu asistente inteligente
+        </p>
+
         {/* Botón Empezar */}
         <button
           onClick={onStart}
