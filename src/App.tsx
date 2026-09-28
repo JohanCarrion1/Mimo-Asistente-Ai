@@ -1,10 +1,34 @@
+import { useState } from 'react';
+
 export default function App() {
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
   return (
-    <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif]">
+    <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden">
+      {/* Overlay */}
+      {isDrawerOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 transition-opacity duration-300"
+          onClick={() => setIsDrawerOpen(false)}
+        />
+      )}
+
+      {/* Drawer */}
+      <div
+        className={`fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50 transform transition-transform duration-300 ease-out ${
+          isDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <DrawerContent onClose={() => setIsDrawerOpen(false)} />
+      </div>
+
       {/* Header */}
       <header className="flex items-center justify-between px-5 pt-5 pb-4">
         {/* Menú hamburguesa */}
-        <button className="p-2 rounded-full hover:bg-white/5 transition-colors">
+        <button
+          onClick={() => setIsDrawerOpen(true)}
+          className="p-2 rounded-full hover:bg-white/5 transition-colors"
+        >
           <svg
             width="24"
             height="24"
@@ -117,5 +141,162 @@ function SuggestionChip({ text }: { text: string }) {
     <button className="bg-[#2A2A2A] text-white text-sm px-4 py-3 rounded-2xl text-left w-full hover:bg-[#333333] transition-colors">
       {text}
     </button>
+  );
+}
+
+function DrawerContent({ onClose }: { onClose: () => void }) {
+  const [conversationsExpanded, setConversationsExpanded] = useState(true);
+
+  const conversationHistory = [
+    "Saludo inicial",
+    "Encender música",
+    "Hora actual",
+    "Tomar captura de pantalla",
+    "Chat general",
+    "Activar modo avión",
+    "Extensiones de JavaScript",
+    "Nivel de batería",
+    "Configurar alarma",
+    "Buscar en la web"
+  ];
+
+  return (
+    <div className="h-full flex flex-col overflow-y-auto">
+      {/* Header del drawer */}
+      <div className="flex items-center justify-between px-5 pt-6 pb-4">
+        <h2 className="text-white/70 text-lg font-medium">Kai</h2>
+        <div className="flex items-center gap-3">
+          {/* Ícono de ajustes con punto naranja */}
+          <button className="p-2 rounded-full hover:bg-white/5 transition-colors relative">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="white"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-orange-500" />
+          </button>
+
+          {/* Ícono de nueva conversación */}
+          <button className="p-2 rounded-full hover:bg-white/5 transition-colors">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="white"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <line x1="12" y1="8" x2="12" y2="14" />
+              <line x1="9" y1="11" x2="15" y2="11" />
+            </svg>
+          </button>
+
+          {/* Botón cerrar */}
+          <button
+            onClick={onClose}
+            className="p-2 rounded-full hover:bg-white/5 transition-colors"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="white"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Sección Avisos */}
+      <button className="flex items-center gap-3 px-5 py-3 hover:bg-white/5 transition-colors">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="white"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 11l18-5v12L3 14v-3z" />
+          <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+        </svg>
+        <span className="text-white text-sm">Avisos</span>
+      </button>
+
+      {/* Botón Conversación nueva (destacado) */}
+      <button className="flex items-center gap-3 px-5 py-3 mx-3 my-2 rounded-xl bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 transition-colors">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#3B82F6"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <line x1="12" y1="8" x2="12" y2="14" />
+          <line x1="9" y1="11" x2="15" y2="11" />
+        </svg>
+        <span className="text-[#3B82F6] text-sm font-medium">Conversación nueva</span>
+      </button>
+
+      {/* Sección Conversaciones */}
+      <div className="mt-4">
+        <button
+          onClick={() => setConversationsExpanded(!conversationsExpanded)}
+          className="flex items-center justify-between w-full px-5 py-3 hover:bg-white/5 transition-colors"
+        >
+          <span className="text-white/70 text-sm font-medium">Conversaciones</span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="white"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`transition-transform duration-200 ${conversationsExpanded ? 'rotate-180' : ''}`}
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+
+        {/* Lista de historial */}
+        {conversationsExpanded && (
+          <div className="pb-4">
+            {conversationHistory.map((conversation, index) => (
+              <button
+                key={index}
+                className="flex items-center w-full px-5 py-2.5 hover:bg-white/5 transition-colors text-left"
+              >
+                <span className="text-white/60 text-sm truncate">{conversation}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
