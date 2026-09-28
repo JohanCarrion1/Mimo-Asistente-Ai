@@ -2,9 +2,10 @@ import { useState } from 'react';
 import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
+import PermissionsScreen from './components/PermissionsScreen';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'chat'>('splash');
+  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat'>('splash');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   // Splash Screen
@@ -19,7 +20,12 @@ export default function App() {
 
   // Welcome Screen
   if (currentScreen === 'welcome') {
-    return <WelcomeScreen onComplete={() => setCurrentScreen('chat')} />;
+    return <WelcomeScreen onComplete={() => setCurrentScreen('permissions')} />;
+  }
+
+  // Permissions Screen
+  if (currentScreen === 'permissions') {
+    return <PermissionsScreen onComplete={() => setCurrentScreen('chat')} />;
   }
 
   // Chat Screen
