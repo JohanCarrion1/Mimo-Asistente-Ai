@@ -3,9 +3,10 @@ import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
 import WelcomeScreen from './components/WelcomeScreen';
 import PermissionsScreen from './components/PermissionsScreen';
+import SettingsScreen from './components/SettingsScreen';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat'>('splash');
+  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat' | 'settings'>('splash');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   // Splash Screen
@@ -28,6 +29,11 @@ export default function App() {
     return <PermissionsScreen onComplete={() => setCurrentScreen('chat')} />;
   }
 
+  // Settings Screen
+  if (currentScreen === 'settings') {
+    return <SettingsScreen onBack={() => setCurrentScreen('chat')} />;
+  }
+
   // Chat Screen
   return (
     <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden">
@@ -45,7 +51,7 @@ export default function App() {
           isDrawerOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <DrawerContent onClose={() => setIsDrawerOpen(false)} />
+        <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} />
       </div>
 
       {/* Header */}
@@ -170,7 +176,7 @@ function SuggestionChip({ text }: { text: string }) {
   );
 }
 
-function DrawerContent({ onClose }: { onClose: () => void }) {
+function DrawerContent({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
 
   const conversationHistory = [
@@ -193,7 +199,7 @@ function DrawerContent({ onClose }: { onClose: () => void }) {
         <h2 className="text-white/70 text-lg font-medium">Kai</h2>
         <div className="flex items-center gap-3">
           {/* Ícono de ajustes con punto naranja */}
-          <button className="p-2 rounded-full hover:bg-white/5 transition-colors relative">
+          <button onClick={onSettings} className="p-2 rounded-full hover:bg-white/5 transition-colors relative">
             <svg
               width="20"
               height="20"
