@@ -7,7 +7,7 @@ interface LoginScreenProps {
 
 import { signInWithRedirect, getRedirectResult, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, firebaseEnabled } from '../firebase';
-import { GEMINI_API_KEY_STORAGE, saveGeminiApiKey } from '../ai';
+import { GEMINI_API_KEY_STORAGE, saveGeminiApiKey, getProvider, saveAiProvider, providerInfo, type AiProvider } from '../ai';
 
 const GOOGLE_REDIRECT_PENDING_KEY = 'kai_google_redirect_pending';
 const TEST_EMAIL = 'prueba@kai.app';
@@ -18,6 +18,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const [email, setEmail] = useState(TEST_EMAIL);
   const [password, setPassword] = useState('');
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_API_KEY_STORAGE) || '');
+  const [aiProvider, setAiProvider] = useState<AiProvider>(() => getProvider());
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   const persistApiKey = () => {
@@ -283,18 +284,39 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
           />
         </motion.div>
 
-        {/* Campo de API de Gemini para hablar con Kai */}
+        {/* Proveedor de IA: Gemini, OpenRouter o Mistral */}
+        <motion.div variants={itemVariants} className="mb-4">
+          <p className="text-white/40 text-xs mb-2 px-1">Proveedor de IA</p>
+          <div className="grid grid-cols-3 gap-2">
+            {(['gemini', 'openrouter', 'mistral'] as AiProvider[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => { setAiProvider(p); saveAiProvider(p); }}
+                className={`py-3 px-2 rounded-xl text-sm font-semibold border transition-colors ${
+                  aiProvider === p
+                    ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
+                    : 'bg-[#1C1C1E] text-white/60 border-white/10 hover:bg-white/5'
+                }`}
+              >
+                {p === 'gemini' ? 'Gemini' : p === 'openrouter' ? 'OpenRouter' : 'Mistral'}
+              </button>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Campo de API key para hablar con Kai */}
         <motion.div variants={itemVariants} className="mb-4">
           <input
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             autoComplete="off"
-            placeholder="API de Gemini (de aistudio.google.com)"
+            placeholder={`API key de ${providerInfo(aiProvider).label} (${providerInfo(aiProvider).keyUrl})`}
             className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
           />
           <p className="text-white/30 text-xs mt-2 px-1 leading-relaxed">
-            Pega tu API key de Gemini (gratis en aistudio.google.com → Get API key). Se guarda solo en este dispositivo y es lo que usa Kai para responder.
+            Pega tu API key de {providerInfo(aiProvider).label} (gratis en {providerInfo(aiProvider).keyUrl}). Se guarda solo en este dispositivo y es lo que usa Kai para responder.
           </p>
         </motion.div>
 

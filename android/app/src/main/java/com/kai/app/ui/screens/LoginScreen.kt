@@ -67,6 +67,14 @@ import kotlinx.coroutines.launch
 
 private const val TEST_EMAIL = AuthViewModel.TEST_EMAIL
 
+private data class ProviderOption(val id: String, val label: String)
+
+private val PROVIDER_OPTIONS = listOf(
+    ProviderOption("gemini", "Gemini"),
+    ProviderOption("openrouter", "OpenRouter"),
+    ProviderOption("mistral", "Mistral"),
+)
+
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
@@ -86,10 +94,12 @@ fun LoginScreen(
     var email by rememberSaveable { mutableStateOf(TEST_EMAIL) }
     var password by rememberSaveable { mutableStateOf("") }
     var apiKey by rememberSaveable { mutableStateOf(viewModel.geminiApiKey) }
+    var aiProvider by rememberSaveable { mutableStateOf(viewModel.aiProvider) }
     var isAuthenticating by remember { mutableStateOf(false) }
 
     fun saveApiKey() {
         viewModel.saveGeminiApiKey(apiKey)
+        viewModel.saveAiProvider(aiProvider)
     }
 
     fun authenticate() {
@@ -198,15 +208,43 @@ fun LoginScreen(
                 colors = kaiTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = "Proveedor de IA",
+                color = KaiTextMuted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                PROVIDER_OPTIONS.forEach { option ->
+                    Surface(
+                        color = if (aiProvider == option.id) KaiBlue.copy(alpha = 0.25f) else KaiSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { aiProvider = option.id },
+                    ) {
+                        Text(
+                            text = option.label,
+                            color = if (aiProvider == option.id) Color.White else KaiTextMuted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
                 singleLine = true,
-                placeholder = { Text("API de Gemini (aistudio.google.com)", color = KaiTextMuted) },
+                placeholder = { Text("API key de tu proveedor de IA", color = KaiTextMuted) },
                 supportingText = {
                     Text(
-                        "Pégala gratis desde aistudio.google.com → Get API key. Se guarda solo en tu teléfono y Mimo la necesita para responder.",
+                        "Consigue la clave gratis en aistudio.google.com (Gemini), openrouter.ai/keys (OpenRouter) o console.mistral.ai (Mistral). Se guarda solo en tu teléfono y Mimo la necesita para responder.",
                         color = KaiTextFaint,
                     )
                 },

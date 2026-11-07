@@ -36,7 +36,10 @@ class GeminiService(private val prefs: KaiPreferences) {
     ): String =
         withContext(Dispatchers.IO) {
             val apiKey = prefs.geminiApiKey.ifBlank { BuildConfig.GEMINI_API_KEY }
-            if (apiKey.isBlank()) throw IllegalStateException("Falta la API key de Gemini: pégala en el inicio de sesión")
+            if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: pégala en el inicio de sesión")
+            if (prefs.aiProvider != PROVIDER_GEMINI) {
+                return@withContext askOpenAiCompatible(prefs.aiProvider, apiKey, message, history, temperature)
+            }
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
                 "${model.ifBlank { MODEL }}:generateContent"
 
@@ -85,6 +88,62 @@ class GeminiService(private val prefs: KaiPreferences) {
             }
         }
 
+    /** OpenRouter y Mistral usan la API de chat al estilo OpenAI. */
+    private suspend fun askOpenAiCompatible(
+        provider: String,
+        apiKey: String,
+        message: String,
+        history: List<ChatTurn>,
+        temperature: Float,
+    ): String {
+        val info = PROVIDERS[provider] ?: PROVIDERS.getValue(DEFAULT_PROVIDER)
+        val messages = JsonArray().apply {
+            add(JsonObject().apply {
+                addProperty("role", "system")
+                addProperty("content", SYSTEM_PROMPT)
+            })
+            history.takeLast(10).forEach { turn ->
+                add(JsonObject().apply {
+                    addProperty("role", if (turn.role == ChatRole.KAI) "assistant" else "user")
+                    addProperty("content", turn.text)
+                })
+            }
+            add(JsonObject().apply {
+                addProperty("role", "user")
+                addProperty("content", message)
+            })
+        }
+        val body = JsonObject().apply {
+            addProperty("model", info.model)
+            add("messages", messages)
+            addProperty("temperature", temperature.coerceIn(0f, 2f).toDouble())
+            addProperty("max_tokens", 400)
+        }
+        val request = Request.Builder()
+            .url(info.endpoint)
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Authorization", "Bearer $apiKey")
+            .post(body.toString().toRequestBody(jsonMediaType))
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw RuntimeException("${info.label} ${response.code}: $raw")
+            }
+            extractOpenAiText(raw)
+        }
+    }
+
+    private fun extractOpenAiText(raw: String): String = runCatching {
+        val content = JsonParser.parseString(raw).asJsonObject
+            .getAsJsonArray("choices")
+            ?.firstOrNull()?.asJsonObject
+            ?.getAsJsonObject("message")
+            ?.get("content")?.asString
+        content?.trim()
+    }.getOrNull().orEmpty().ifBlank { "No te entendí, ¿puedes repetirlo?" }
+
     private fun ChatTurn.toJson(): JsonObject = JsonObject().apply {
         addProperty("role", if (role == ChatRole.KAI) "model" else "user")
         add("parts", JsonArray().apply { add(textPart(text)) })
@@ -108,6 +167,30 @@ class GeminiService(private val prefs: KaiPreferences) {
          */
         const val MODEL = "gemini-3.5-flash"
         const val DEFAULT_TEMPERATURE = 0.8f
+
+        const val PROVIDER_GEMINI = "gemini"
+        const val DEFAULT_PROVIDER = PROVIDER_GEMINI
+
+        /** Proveedores de IA disponibles en el login. */
+        data class ProviderInfo(val label: String, val endpoint: String, val model: String)
+
+        val PROVIDERS = mapOf(
+            PROVIDER_GEMINI to ProviderInfo(
+                "Google Gemini",
+                "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent",
+                MODEL,
+            ),
+            "openrouter" to ProviderInfo(
+                "OpenRouter",
+                "https://openrouter.ai/api/v1/chat/completions",
+                "qwen/qwen3.8-27b:free",
+            ),
+            "mistral" to ProviderInfo(
+                "Mistral",
+                "https://api.mistral.ai/v1/chat/completions",
+                "mistral-small-latest",
+            ),
+        )
 
         /** Models offered in the AI settings screen (verify before editing). */
         val AVAILABLE_MODELS = listOf(

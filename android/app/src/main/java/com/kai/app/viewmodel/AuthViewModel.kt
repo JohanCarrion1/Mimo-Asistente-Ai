@@ -36,6 +36,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         prefs.geminiApiKey = key
     }
 
+    val aiProvider: String get() = prefs.aiProvider
+
+    fun saveAiProvider(provider: String) {
+        prefs.aiProvider = provider
+    }
+
     private val _userEmail = MutableStateFlow(prefs.lastUser)
     val userEmail = _userEmail.asStateFlow()
 

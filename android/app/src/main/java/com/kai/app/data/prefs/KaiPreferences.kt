@@ -76,6 +76,12 @@ class KaiPreferences(context: Context) {
         get() = prefs.getString(KEY_GEMINI_API_KEY, null)?.trim().orEmpty()
         set(value) = prefs.edit { putString(KEY_GEMINI_API_KEY, value.trim()) }
 
+    /** Proveedor de IA elegido en el login: "gemini", "openrouter" o "mistral". */
+    var aiProvider: String
+        get() = prefs.getString(KEY_AI_PROVIDER, null)?.takeIf { it in GeminiService.PROVIDERS }
+            ?: GeminiService.DEFAULT_PROVIDER
+        set(value) = prefs.edit { putString(KEY_AI_PROVIDER, value) }
+
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_NOTIFICATIONS, value) }
@@ -162,6 +168,7 @@ class KaiPreferences(context: Context) {
         private const val KEY_AI_MODEL = "kai_ai_model"
         private const val KEY_AI_TEMPERATURE = "kai_ai_temperature"
         private const val KEY_GEMINI_API_KEY = "kai_gemini_api_key"
+        private const val KEY_AI_PROVIDER = "kai_ai_provider"
         private const val KEY_NOTIFICATIONS = "kai_notifications"
         private const val KEY_HAPTICS = "kai_haptics"
         private const val KEY_LAST_CONVERSATION = "kai_last_conversation"

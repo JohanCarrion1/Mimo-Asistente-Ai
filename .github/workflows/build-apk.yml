@@ -59,21 +59,15 @@ jobs:
         with:
           script: |
             const fs = require('fs');
+            const NL = String.fromCharCode(10);
             const tail = (file) => {
               if (!fs.existsSync(file)) return '';
-              const lines = fs.readFileSync(file, 'utf8').split('
-');
-              return lines.slice(-300).join('
-');
+              const lines = fs.readFileSync(file, 'utf8').split(NL);
+              return lines.slice(-300).join(NL);
             };
             const sha = context.sha.slice(0, 7);
             const runUrl = context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId;
-            const body = 'Run fallido: ' + runUrl + '
-
-```
-' + tail('web-output.txt') + '
-' + tail('gradle-output.txt') + '
-```';
+            const body = 'Run fallido: ' + runUrl + NL + NL + '```' + NL + tail('web-output.txt') + NL + tail('gradle-output.txt') + NL + '```';
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,

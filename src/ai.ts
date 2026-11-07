@@ -1,7 +1,34 @@
 /// <reference types="vite/client" />
 
-const MODEL = 'gemini-3.5-flash';
-const URL_GEMINI = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+export type AiProvider = 'gemini' | 'openrouter' | 'mistral';
+
+export interface AiProviderInfo {
+  label: string;
+  keyUrl: string;
+  endpoint: string;
+  model: string;
+}
+
+const PROVIDERS: Record<AiProvider, AiProviderInfo> = {
+  gemini: {
+    label: 'Gemini',
+    keyUrl: 'aistudio.google.com',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
+    model: 'gemini-3.5-flash',
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    keyUrl: 'openrouter.ai/keys',
+    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'qwen/qwen3.8-27b:free',
+  },
+  mistral: {
+    label: 'Mistral',
+    keyUrl: 'console.mistral.ai',
+    endpoint: 'https://api.mistral.ai/v1/chat/completions',
+    model: 'mistral-small-latest',
+  },
+};
 
 const SYSTEM_PROMPT = `Eres Kai, un asistente inteligente, cálido y con personalidad propia.
 Reglas:
@@ -13,6 +40,24 @@ Reglas:
 export type ChatTurn = { role: 'user' | 'kai'; text: string };
 
 export const GEMINI_API_KEY_STORAGE = 'kai_api_key';
+export const AI_PROVIDER_STORAGE = 'kai_ai_provider';
+
+export function isAiProvider(value: unknown): value is AiProvider {
+  return value === 'gemini' || value === 'openrouter' || value === 'mistral';
+}
+
+export function getProvider(): AiProvider {
+  const saved = localStorage.getItem(AI_PROVIDER_STORAGE);
+  return isAiProvider(saved) ? saved : 'gemini';
+}
+
+export function saveAiProvider(provider: AiProvider) {
+  localStorage.setItem(AI_PROVIDER_STORAGE, provider);
+}
+
+export function providerInfo(provider: AiProvider): AiProviderInfo {
+  return PROVIDERS[provider];
+}
 
 function getApiKey(): string {
   const saved = localStorage.getItem(GEMINI_API_KEY_STORAGE)?.trim() || '';
@@ -29,14 +74,39 @@ export function saveGeminiApiKey(key: string) {
 }
 
 export async function askKai(message: string, history: ChatTurn[] = []): Promise<string> {
+  const provider = getProvider();
+  const info = PROVIDERS[provider];
   const API_KEY = getApiKey();
-  if (!API_KEY) throw new Error('Falta la API de Gemini: pégala en el inicio de sesión.');
+  if (!API_KEY) throw new Error('Falta la API key: pégala en el inicio de sesión.');
+
+  if (provider === 'gemini') {
+    return askGemini(API_KEY, message, history);
+  }
+
+  // OpenRouter y Mistral usan la API de chat al estilo OpenAI.
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'assistant' : 'user', content: t.text })),
+    { role: 'user', content: message },
+  ];
+
+  const res = await fetch(info.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_KEY}` },
+    body: JSON.stringify({ model: info.model, messages, temperature: 0.8, max_tokens: 300 }),
+  });
+  if (!res.ok) throw new Error(`${info.label} ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content?.trim() || 'No te entendí, ¿puedes repetirlo?';
+}
+
+async function askGemini(API_KEY: string, message: string, history: ChatTurn[]): Promise<string> {
   const contents = [
     ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'model' : 'user', parts: [{ text: t.text }] })),
     { role: 'user', parts: [{ text: message }] },
   ];
 
-  const res = await fetch(URL_GEMINI, {
+  const res = await fetch(PROVIDERS.gemini.endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
     body: JSON.stringify({
