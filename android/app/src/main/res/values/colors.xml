@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#000000</color>
+    <color name="kai_blue">#3B82F6</color>
+    <color name="kai_purple">#A855F7</color>
+    <color name="kai_orange">#F97316</color>
+    <color name="ic_launcher_background">#0B0B0D</color>
+</resources>

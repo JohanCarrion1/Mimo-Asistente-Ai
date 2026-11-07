@@ -9,6 +9,11 @@ export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
   const [showLangSelector, setShowLangSelector] = useState(false);
   const [selectedLang, setSelectedLang] = useState('Español (Latinoamérica)');
 
+  const handleStart = () => {
+    localStorage.setItem('kai_onboarding_done', 'true');
+    onComplete();
+  };
+
   const containerVariants = {
     hidden: { opacity: 0 },
     visible: {
@@ -163,7 +168,7 @@ export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
         className="px-8 pb-10 pt-4"
       >
         <motion.button
-          onClick={onComplete}
+          onClick={handleStart}
           whileTap={{ scale: 0.97 }}
           className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-500/20"
         >

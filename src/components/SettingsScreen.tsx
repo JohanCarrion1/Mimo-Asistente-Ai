@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -10,6 +15,41 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
   const [useWhileLocked, setUseWhileLocked] = useState(true);
   const [fullVoiceResponses, setFullVoiceResponses] = useState(true);
   const [receiveNews, setReceiveNews] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      setIsInstalled(true);
+    }
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setIsInstalled(true);
+    }
+    setInstallPrompt(null);
+  };
 
   return (
     <div className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif]">
@@ -115,6 +155,10 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
 
         {/* Sección Inferior */}
         <div className="bg-[#1C1C1E] rounded-2xl">
+          <SettingsItem
+            title={isInstalled ? 'Kai instalado' : 'Instalar Kai'}
+            onClick={handleInstall}
+          />
           <SettingsItem
             title="Salir de Kai"
             onClick={() => {}}

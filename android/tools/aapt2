@@ -1,0 +1,5 @@
+#!/bin/sh
+# The Android SDK on this machine ships an x86-64 aapt2 while the host is
+# aarch64. Run it through qemu-user so resource compilation works.
+# Referenced from gradle.properties via android.aapt2FromMavenOverride.
+exec /usr/bin/qemu-x86_64 /opt/android-sdk/build-tools/35.0.0/aapt2 "$@"

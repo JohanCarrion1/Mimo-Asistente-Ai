@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { askKai, ChatTurn } from './ai';
+import { useState, useEffect, useRef } from 'react';
+import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
+import { auth } from './firebase';
 import { AnimatePresence, motion } from 'framer-motion';
 import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
@@ -9,6 +12,69 @@ import SettingsScreen from './components/SettingsScreen';
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat' | 'settings'>('splash');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const [isThinking, setIsThinking] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
+  const hadUser = useRef(false);
+
+  useEffect(() => {
+    // App se monta siempre, así que el resultado del redirect de Google se
+    // procesa aquí sin depender de llegar a la pantalla de login.
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          console.log("Login exitoso (redirect):", result.user.email);
+        }
+      })
+      .catch((error: any) => {
+        console.error("Error en redirect:", error.code, error.message);
+      });
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        hadUser.current = true;
+        sessionStorage.removeItem('kai_google_redirect_pending');
+        localStorage.setItem('kai_last_user', user.email || user.uid);
+        setUserEmail(user.email || user.uid);
+        setCurrentScreen(localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome');
+      } else {
+        localStorage.removeItem('kai_last_user');
+        setUserEmail(null);
+        // Solo se vuelve al splash si había una sesión activa: si el usuario
+        // nunca ha iniciado sesión, el flujo manual splash -> login se mantiene.
+        if (hadUser.current) setCurrentScreen('splash');
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      localStorage.removeItem('kai_onboarding_done');
+      sessionStorage.removeItem('kai_google_redirect_pending');
+      setIsDrawerOpen(false);
+      setCurrentScreen('splash');
+    } catch (error) {
+      console.error("Error al cerrar sesión:", error);
+    }
+  };
+
+  const handleAskKai = async (text: string) => {
+    setIsThinking(true);
+    setMessages(prev => [...prev, { role: "user", text }]);
+    try {
+      const reply = await askKai(text, messages);
+      setMessages(prev => [...prev, { role: "kai", text: reply }]);
+    } catch (error) {
+      console.error("Error Kai:", error);
+      setMessages(prev => [...prev, { role: "kai", text: "Hubo un error, intenta de nuevo." }]);
+    } finally {
+      setIsThinking(false);
+    }
+  };
 
   // Splash Screen
   if (currentScreen === 'splash') {
@@ -127,7 +193,7 @@ export default function App() {
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
             className="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50"
           >
-            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} />
+            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} userEmail={userEmail} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -182,15 +248,42 @@ export default function App() {
         </button>
       </header>
 
+      {/* Mensajes de Kai */}
+      {messages.length > 0 && (
+        <section className="px-5 pt-4 space-y-3 overflow-y-auto max-h-64">
+          {messages.map((m, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              <div className={`px-4 py-2 rounded-2xl text-sm max-w-[80%] ${
+                m.role === 'user' ? 'bg-[#3B82F6] text-white' : 'bg-[#2A2A2A] text-white'
+              }`}>
+                {m.text}
+              </div>
+            </motion.div>
+          ))}
+          {isThinking && (
+            <div className="flex justify-start">
+              <div className="bg-[#2A2A2A] text-white text-sm px-4 py-2 rounded-2xl">
+                Kai está pensando...
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Sección de sugerencias */}
       <section className="px-5 pt-4">
         <p className="text-[#3B82F6] text-sm font-medium mb-3">
           Puede decir
         </p>
         <div className="flex flex-col gap-2.5">
-          <SuggestionChip text="¿Cómo está el clima hoy?" />
-          <SuggestionChip text="¿Qué hora es en Ciudad de México?" />
-          <SuggestionChip text="Configura el modo No molestar de 11 PM a 6 AM" />
+          <SuggestionChip text="¿Cómo está el clima hoy?" onClick={() => handleAskKai("¿Cómo está el clima hoy?")} />
+          <SuggestionChip text="¿Qué hora es en Ciudad de México?" onClick={() => handleAskKai("¿Qué hora es en Ciudad de México?")} />
+          <SuggestionChip text="Configura el modo No molestar de 11 PM a 6 AM" onClick={() => handleAskKai("Configura el modo No molestar de 11 PM a 6 AM")} />
         </div>
       </section>
 
@@ -247,9 +340,9 @@ export default function App() {
   );
 }
 
-function SuggestionChip({ text }: { text: string }) {
+function SuggestionChip({ text, onClick }: { text: string; onClick?: () => void }) {
   return (
-    <motion.button
+    <motion.button onClick={onClick}
       whileTap={{ scale: 0.97 }}
       className="bg-[#2A2A2A] text-white text-sm px-4 py-3 rounded-2xl text-left w-full hover:bg-[#333333] transition-colors"
     >
@@ -258,7 +351,7 @@ function SuggestionChip({ text }: { text: string }) {
   );
 }
 
-function DrawerContent({ onClose, onSettings }: { onClose: () => void; onSettings: () => void }) {
+function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose: () => void; onSettings: () => void; onSignOut: () => void; userEmail: string | null }) {
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
 
   const conversationHistory = [
@@ -411,6 +504,35 @@ function DrawerContent({ onClose, onSettings }: { onClose: () => void; onSetting
           </div>
         )}
       </div>
+
+      {/* Sesión activa */}
+      {userEmail && (
+        <div className="mt-auto px-3 pb-4">
+          <div className="px-3 py-2 mb-2">
+            <p className="text-white/40 text-xs truncate">{userEmail}</p>
+          </div>
+          <button
+            onClick={onSignOut}
+            className="w-full flex items-center gap-3 px-5 py-3 rounded-xl text-white/60 hover:text-white hover:bg-white/5 transition-colors"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span className="text-sm">Cerrar sesión</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

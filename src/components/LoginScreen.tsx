@@ -1,16 +1,46 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface LoginScreenProps {
   onLogin: () => void;
 }
 
-// TODO: Importar Firebase Auth cuando se configure
-// import { signInWithPopup } from 'firebase/auth';
-// import { auth, googleProvider, facebookProvider, twitterProvider } from '../firebase';
+import { signInWithRedirect, getRedirectResult, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { auth, googleProvider, facebookProvider, twitterProvider } from '../firebase';
+
+const GOOGLE_REDIRECT_PENDING_KEY = 'kai_google_redirect_pending';
+const TEST_EMAIL = 'prueba@kai.app';
 
 export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('Kai conectado');
+  const [email, setEmail] = useState(TEST_EMAIL);
+  const [password, setPassword] = useState('');
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  useEffect(() => {
+    const redirectWasPending = sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === 'true';
+    getRedirectResult(auth)
+      .then((result) => {
+        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+        if (result?.user) {
+          // La navegación la resuelve el listener de App, que decide entre
+          // 'welcome' y 'chat' según la bandera de onboarding.
+          console.log("Login exitoso:", result.user.email);
+        } else if (redirectWasPending) {
+          // El redirect llegó pero Firebase no devolvió resultado: se perdió
+          // porque el contexto no es seguro (http por IP) o el usuario canceló.
+          console.warn(
+            "Google Auth: se inició un redirect pero no hay resultado. " +
+            "Verifica que la app se sirva por HTTPS o en localhost."
+          );
+        }
+      })
+      .catch((error: any) => {
+        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+        console.error("Error en redirect:", error.code, error.message);
+      });
+  }, []);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -32,16 +62,63 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
     },
   };
 
-  const showToastMessage = () => {
+  const showToastMessage = (message = 'Kai conectado') => {
+    setToastMessage(message);
     setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
+    setTimeout(() => setShowToast(false), 4000);
   };
 
-  // TODO: Conectar OAuth de Google
-  const handleGoogleLogin = () => {
-    // Placeholder para implementar autenticación con Google
-    // Aquí se conectará la API de Google OAuth
-    showToastMessage();
+  const handleGoogleLogin = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.addScope('email');
+      provider.addScope('profile');
+      // Flag para detectar el regreso del redirect en Android.
+      sessionStorage.setItem(GOOGLE_REDIRECT_PENDING_KEY, 'true');
+      await signInWithRedirect(auth, provider);
+    } catch (error: any) {
+      sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+      console.error("Error en login con Google:", error.code, error.message);
+      showToastMessage(
+        error.code === 'auth/popup-blocked'
+          ? 'El navegador bloqueó el inicio de sesión. Prueba con el correo electrónico.'
+          : 'No pudimos iniciar sesión con Google. Prueba con el correo electrónico.'
+      );
+    }
+  };
+
+  const authenticateWithEmail = async () => {
+    if (isAuthenticating) return;
+    if (!email.trim() || !password) {
+      showToastMessage('Escribe tu correo y tu contraseña.');
+      return;
+    }
+
+    setIsAuthenticating(true);
+    try {
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } catch (error: any) {
+        // Si la cuenta no existe todavía, se registra en el mismo paso.
+        if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+          await createUserWithEmailAndPassword(auth, email.trim(), password);
+        } else {
+          throw error;
+        }
+      }
+      setPassword('');
+    } catch (error: any) {
+      console.error("Error en login con email:", error.code, error.message);
+      const message =
+        error.code === 'auth/invalid-credential'
+          ? 'Correo o contraseña incorrectos.'
+          : error.code === 'auth/email-already-in-use'
+            ? 'Ese correo ya tiene cuenta. Inicia sesión con tu contraseña.'
+            : 'No pudimos iniciar sesión con correo. Intenta de nuevo.';
+      showToastMessage(message);
+    } finally {
+      setIsAuthenticating(false);
+    }
   };
 
   // TODO: Conectar OAuth de X/Twitter
@@ -58,17 +135,19 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
     showToastMessage();
   };
 
-  // TODO: Conectar autenticación con Email
+  // Autenticación real con Firebase Auth usando el correo y contraseña de abajo
   const handleEmailLogin = () => {
-    // Placeholder para implementar autenticación con Email
-    // Aquí se conectará la API de Email/Password
-    showToastMessage();
+    authenticateWithEmail();
   };
 
-  // Este es el único botón que funciona actualmente
+  // Si el campo sigue con el correo de prueba y no hay contraseña, mantiene el
+  // login simulado de siempre; con cualquier otro correo usa Firebase Auth.
   const handleTestEmailLogin = () => {
-    // Login simulado con email de prueba
-    onLogin();
+    if (email.trim() === TEST_EMAIL && !password) {
+      onLogin();
+      return;
+    }
+    authenticateWithEmail();
   };
 
   return (
@@ -165,8 +244,22 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
         <motion.div variants={itemVariants} className="mb-4">
           <input
             type="email"
-            value="prueba@kai.app"
-            readOnly
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            placeholder={TEST_EMAIL}
+            className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
+          />
+        </motion.div>
+
+        {/* Campo de contraseña para login real con Firebase Auth */}
+        <motion.div variants={itemVariants} className="mb-4">
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="Tu contraseña"
             className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
           />
         </motion.div>
@@ -202,11 +295,11 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10" />
                   <line x1="12" y1="16" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12.01" y2="8" />
+
                 </svg>
               </div>
               <p className="text-white text-sm font-medium">
-                Próximamente. Esta conexión se habilitará cuando configures las credenciales.
+                {toastMessage}
               </p>
             </div>
           </motion.div>
