@@ -126,7 +126,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             .post(body.toString().toRequestBody(jsonMediaType))
             .build()
 
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw RuntimeException("${info.label} ${response.code}: $raw")
