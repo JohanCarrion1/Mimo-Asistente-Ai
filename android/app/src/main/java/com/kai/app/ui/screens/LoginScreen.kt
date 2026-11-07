@@ -85,9 +85,15 @@ fun LoginScreen(
 
     var email by rememberSaveable { mutableStateOf(TEST_EMAIL) }
     var password by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf(viewModel.geminiApiKey) }
     var isAuthenticating by remember { mutableStateOf(false) }
 
+    fun saveApiKey() {
+        viewModel.saveGeminiApiKey(apiKey)
+    }
+
     fun authenticate() {
+        saveApiKey()
         scope.launch {
             isAuthenticating = true
             viewModel.emailLogin(email, password)
@@ -134,14 +140,19 @@ fun LoginScreen(
 
             Spacer(Modifier.height(32.dp))
 
-            LoginOptionButton(
-                text = "Continuar con Google",
-                containerColor = Color.White,
-                contentColor = Color.Black,
-                icon = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.width(20.dp)) },
-                onClick = { scope.launch { viewModel.signInWithGoogle(context) } },
-            )
-            Spacer(Modifier.height(12.dp))
+            if (viewModel.isGoogleConfigured) {
+                LoginOptionButton(
+                    text = "Continuar con Google",
+                    containerColor = Color.White,
+                    contentColor = Color.Black,
+                    icon = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.width(20.dp)) },
+                    onClick = {
+                        saveApiKey()
+                        scope.launch { viewModel.signInWithGoogle(context) }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             LoginOptionButton(
                 text = "Continuar con correo electrónico",
                 containerColor = KaiSurfaceVariant,
@@ -187,6 +198,24 @@ fun LoginScreen(
                 colors = kaiTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                singleLine = true,
+                placeholder = { Text("API de Gemini (aistudio.google.com)", color = KaiTextMuted) },
+                supportingText = {
+                    Text(
+                        "Pégala gratis desde aistudio.google.com → Get API key. Se guarda solo en tu teléfono y Mimo la necesita para responder.",
+                        color = KaiTextFaint,
+                    )
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(16.dp),
+                colors = kaiTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Spacer(Modifier.height(20.dp))
 
@@ -194,6 +223,7 @@ fun LoginScreen(
                 text = "Continuar con correo de prueba",
                 enabled = !isAuthenticating,
                 onClick = {
+                    saveApiKey()
                     if (email.trim() == TEST_EMAIL && password.isBlank()) {
                         viewModel.continueWithTestAccount()
                     } else {

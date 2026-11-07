@@ -70,6 +70,12 @@ class KaiPreferences(context: Context) {
         get() = prefs.getFloat(KEY_AI_TEMPERATURE, DEFAULT_TEMPERATURE)
         set(value) = prefs.edit { putFloat(KEY_AI_TEMPERATURE, value.coerceIn(0f, 2f)) }
 
+    /** API de Gemini pegada en el login; se guarda solo en este teléfono y
+     *  sobrevive al cierre de sesión. */
+    var geminiApiKey: String
+        get() = prefs.getString(KEY_GEMINI_API_KEY, null)?.trim().orEmpty()
+        set(value) = prefs.edit { putString(KEY_GEMINI_API_KEY, value.trim()) }
+
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_NOTIFICATIONS, value) }
@@ -155,6 +161,7 @@ class KaiPreferences(context: Context) {
         private const val KEY_THEME_MODE = "kai_theme_mode"
         private const val KEY_AI_MODEL = "kai_ai_model"
         private const val KEY_AI_TEMPERATURE = "kai_ai_temperature"
+        private const val KEY_GEMINI_API_KEY = "kai_gemini_api_key"
         private const val KEY_NOTIFICATIONS = "kai_notifications"
         private const val KEY_HAPTICS = "kai_haptics"
         private const val KEY_LAST_CONVERSATION = "kai_last_conversation"

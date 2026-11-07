@@ -31,6 +31,11 @@ class KaiApplication : Application() {
 
     private fun initializeFirebase() {
         if (FirebaseApp.getApps(this).isNotEmpty()) return
+        if (BuildConfig.FIREBASE_API_KEY.isBlank() || BuildConfig.FIREBASE_APP_ID.isBlank()) {
+            // Sin android/local.properties la app funciona igual: login con el
+            // correo de prueba y API de Gemini pegada en el login.
+            return
+        }
         val options = FirebaseOptions.Builder()
             .setApiKey(BuildConfig.FIREBASE_API_KEY)
             .setApplicationId(BuildConfig.FIREBASE_APP_ID)
@@ -47,7 +52,7 @@ class KaiContainer(application: Application) {
     val prefs: KaiPreferences = KaiPreferences(application)
     val themeController: ThemeController = ThemeController(prefs)
     val authRepository: AuthRepository = AuthRepository()
-    val geminiService: GeminiService = GeminiService()
+    val geminiService: GeminiService = GeminiService(prefs)
     val notifications: NotificationHelper = NotificationHelper(application)
     val tts: TextToSpeechHelper = TextToSpeechHelper(application, prefs)
     val musicPlayer: MusicPlayer = MusicPlayer(application)

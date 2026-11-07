@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.kai.app.BuildConfig
 import com.kai.app.data.model.ChatRole
+import com.kai.app.data.prefs.KaiPreferences
 import com.kai.app.data.model.ChatTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,7 +19,7 @@ import java.util.concurrent.TimeUnit
  * Kotlin port of src/ai.ts::askKai. Uses the same Gemini model, system prompt
  * and generation config so behaviour is identical to the web app.
  */
-class GeminiService {
+class GeminiService(private val prefs: KaiPreferences) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -34,8 +35,8 @@ class GeminiService {
         temperature: Float = DEFAULT_TEMPERATURE,
     ): String =
         withContext(Dispatchers.IO) {
-            val apiKey = BuildConfig.GEMINI_API_KEY
-            if (apiKey.isBlank()) throw IllegalStateException("Falta GEMINI_API_KEY en android/local.properties")
+            val apiKey = prefs.geminiApiKey.ifBlank { BuildConfig.GEMINI_API_KEY }
+            if (apiKey.isBlank()) throw IllegalStateException("Falta la API key de Gemini: pégala en el inicio de sesión")
             val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
                 "${model.ifBlank { MODEL }}:generateContent"
 

@@ -30,6 +30,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     val isGoogleConfigured: Boolean get() = authRepository.isGoogleConfigured
 
+    val geminiApiKey: String get() = prefs.geminiApiKey
+
+    fun saveGeminiApiKey(key: String) {
+        prefs.geminiApiKey = key
+    }
+
     private val _userEmail = MutableStateFlow(prefs.lastUser)
     val userEmail = _userEmail.asStateFlow()
 
@@ -103,8 +109,12 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             authRepository.signInOrRegisterWithEmail(email.trim(), password)
         } catch (e: FirebaseAuthUserCollisionException) {
             _toast.value = "Ese correo ya tiene cuenta. Inicia sesión con tu contraseña."
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             _toast.value = "Correo o contraseña incorrectos."
+        } catch (e: IllegalStateException) {
+            _toast.value = "Firebase no está configurado. Continúa con el correo de prueba."
         } catch (e: Exception) {
             _toast.value = "No pudimos iniciar sesión con correo. Intenta de nuevo."
         }

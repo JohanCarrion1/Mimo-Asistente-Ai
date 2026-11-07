@@ -25,21 +25,29 @@ import java.util.UUID
  */
 class AuthRepository {
 
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val auth: FirebaseAuth? = runCatching { FirebaseAuth.getInstance() }.getOrNull()
 
     val currentUser: FirebaseUser?
-        get() = auth.currentUser
+        get() = auth?.currentUser
 
-    val isGoogleConfigured: Boolean get() = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+    val isGoogleConfigured: Boolean
+        get() = auth != null && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
 
     /** Emits the current user (or null) whenever Firebase auth state changes. */
     fun authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
-        auth.addAuthStateListener(listener)
-        awaitClose { auth.removeAuthStateListener(listener) }
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            trySend(null)
+            awaitClose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
+            firebaseAuth.addAuthStateListener(listener)
+            awaitClose { firebaseAuth.removeAuthStateListener(listener) }
+        }
     }
 
     suspend fun signInWithGoogle(context: Context): FirebaseUser {
+        val firebaseAuth = auth ?: error("Firebase no está configurado en este build")
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
         check(webClientId.isNotBlank()) {
             "Falta GOOGLE_WEB_CLIENT_ID en android/local.properties"
@@ -67,7 +75,7 @@ class AuthRepository {
         ) {
             val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data)
             val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken.idToken, rawNonce)
-            return auth.signInWithCredential(firebaseCredential).awaitKai().user
+            return firebaseAuth.signInWithCredential(firebaseCredential).awaitKai().user
                 ?: error("Usuario de Google vacío")
         }
 
@@ -79,20 +87,21 @@ class AuthRepository {
      * account does not exist yet, register it in the same step.
      */
     suspend fun signInOrRegisterWithEmail(email: String, password: String): FirebaseUser {
+        val firebaseAuth = auth ?: error("Firebase no está configurado en este build")
         return try {
-            auth.signInWithEmailAndPassword(email, password).awaitKai().user
+            firebaseAuth.signInWithEmailAndPassword(email, password).awaitKai().user
                 ?: error("Usuario vacío")
         } catch (e: FirebaseAuthInvalidUserException) {
-            auth.createUserWithEmailAndPassword(email, password).awaitKai().user
+            firebaseAuth.createUserWithEmailAndPassword(email, password).awaitKai().user
                 ?: error("Usuario vacío")
         } catch (e: FirebaseAuthInvalidCredentialsException) {
-            auth.createUserWithEmailAndPassword(email, password).awaitKai().user
+            firebaseAuth.createUserWithEmailAndPassword(email, password).awaitKai().user
                 ?: error("Usuario vacío")
         }
     }
 
     fun signOut() {
-        auth.signOut()
+        auth?.signOut()
     }
 
     private fun String.sha256(): String {

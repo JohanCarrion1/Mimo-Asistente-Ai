@@ -111,8 +111,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "Hubo un error: revisa tu conexión a internet."
             e is java.net.SocketTimeoutException ->
                 "Mimo tardó demasiado en responder. Intenta de nuevo."
+            detail.contains("Falta la API key", ignoreCase = true) ->
+                "Falta la API de Gemini: pégala en el inicio de sesión."
             detail.contains("API key", ignoreCase = true) ->
-                "Error: la clave de Gemini no es válida. Revisa GEMINI_API_KEY."
+                "Error: la clave de Gemini no es válida. Revísala en el inicio de sesión."
             detail.contains("quota", ignoreCase = true) || detail.contains("429") ->
                 "Mimo está muy ocupado (límite de uso). Espera un momento e inténtalo de nuevo."
             detail.contains("404") ->
