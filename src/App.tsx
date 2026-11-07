@@ -1,7 +1,7 @@
 import { askKai, ChatTurn } from './ai';
 import { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, firebaseEnabled } from './firebase';
 import { AnimatePresence, motion } from 'framer-motion';
 import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
@@ -14,12 +14,13 @@ export default function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [isThinking, setIsThinking] = useState(false);
+  const [input, setInput] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
   const hadUser = useRef(false);
 
   useEffect(() => {
-    // App se monta siempre, así que el resultado del redirect de Google se
-    // procesa aquí sin depender de llegar a la pantalla de login.
+    // Sin Firebase configurado (sin .env) no hay redirect que procesar.
+    if (!firebaseEnabled || !auth) return;
     getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
@@ -32,6 +33,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!firebaseEnabled || !auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         hadUser.current = true;
@@ -52,13 +54,16 @@ export default function App() {
 
   const handleSignOut = async () => {
     try {
-      await signOut(auth);
-      localStorage.removeItem('kai_onboarding_done');
-      sessionStorage.removeItem('kai_google_redirect_pending');
-      setIsDrawerOpen(false);
-      setCurrentScreen('splash');
+      if (auth) await signOut(auth);
     } catch (error) {
       console.error("Error al cerrar sesión:", error);
+    } finally {
+      localStorage.removeItem('kai_onboarding_done');
+      localStorage.removeItem('kai_last_user');
+      sessionStorage.removeItem('kai_google_redirect_pending');
+      setUserEmail(null);
+      setIsDrawerOpen(false);
+      setCurrentScreen('splash');
     }
   };
 
@@ -70,10 +75,18 @@ export default function App() {
       setMessages(prev => [...prev, { role: "kai", text: reply }]);
     } catch (error) {
       console.error("Error Kai:", error);
-      setMessages(prev => [...prev, { role: "kai", text: "Hubo un error, intenta de nuevo." }]);
+      const detail = error instanceof Error ? error.message : 'Hubo un error, intenta de nuevo.';
+      setMessages(prev => [...prev, { role: "kai", text: detail.slice(0, 200) }]);
     } finally {
       setIsThinking(false);
     }
+  };
+
+  const handleSubmit = () => {
+    const text = input.trim();
+    if (!text || isThinking) return;
+    setInput('');
+    handleAskKai(text);
   };
 
   // Splash Screen
@@ -293,8 +306,11 @@ export default function App() {
       {/* Input bar */}
       <div className="px-4 pb-6 pt-4">
         <div className="flex items-center bg-[#2A2A2A] rounded-full px-2 py-2 gap-2">
-          {/* Ícono circular azul (micrófono/enviar) */}
-          <button className="flex-shrink-0 w-10 h-10 rounded-full bg-[#3B82F6] flex items-center justify-center">
+          {/* Botón enviar */}
+          <button
+            onClick={handleSubmit}
+            className="flex-shrink-0 w-10 h-10 rounded-full bg-[#3B82F6] flex items-center justify-center"
+          >
             <svg
               width="18"
               height="18"
@@ -305,16 +321,21 @@ export default function App() {
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-              <line x1="12" y1="19" x2="12" y2="22" />
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
             </svg>
           </button>
 
-          {/* Placeholder */}
-          <span className="flex-1 text-white/40 text-sm pl-2">
-            Escribirle a Kai
-          </span>
+          {/* Campo de texto */}
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSubmit();
+            }}
+            placeholder="Escribirle a Kai"
+            className="flex-1 bg-transparent text-white text-sm pl-2 outline-none placeholder:text-white/40"
+          />
 
           {/* Ícono de micrófono */}
           <button className="flex-shrink-0 p-2.5 rounded-full hover:bg-white/5 transition-colors">

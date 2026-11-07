@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
-const MODEL = 'gemini-2.0-flash';
+
+const MODEL = 'gemini-3.5-flash';
 const URL_GEMINI = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 const SYSTEM_PROMPT = `Eres Kai, un asistente inteligente, cálido y con personalidad propia.
@@ -12,12 +12,30 @@ Reglas:
 
 export type ChatTurn = { role: 'user' | 'kai'; text: string };
 
+export const GEMINI_API_KEY_STORAGE = 'kai_api_key';
+
+function getApiKey(): string {
+  const saved = localStorage.getItem(GEMINI_API_KEY_STORAGE)?.trim() || '';
+  return saved || import.meta.env.VITE_GEMINI_API_KEY || '';
+}
+
+export function saveGeminiApiKey(key: string) {
+  const trimmed = key.trim();
+  if (trimmed) {
+    localStorage.setItem(GEMINI_API_KEY_STORAGE, trimmed);
+  } else {
+    localStorage.removeItem(GEMINI_API_KEY_STORAGE);
+  }
+}
+
 export async function askKai(message: string, history: ChatTurn[] = []): Promise<string> {
-  if (!API_KEY) throw new Error('Falta VITE_GEMINI_API_KEY en .env');
+  const API_KEY = getApiKey();
+  if (!API_KEY) throw new Error('Falta la API de Gemini: pégala en el inicio de sesión.');
   const contents = [
     ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'model' : 'user', parts: [{ text: t.text }] })),
     { role: 'user', parts: [{ text: message }] },
   ];
+
   const res = await fetch(URL_GEMINI, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },

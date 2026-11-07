@@ -6,7 +6,8 @@ interface LoginScreenProps {
 }
 
 import { signInWithRedirect, getRedirectResult, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { auth, googleProvider, facebookProvider, twitterProvider } from '../firebase';
+import { auth, firebaseEnabled } from '../firebase';
+import { GEMINI_API_KEY_STORAGE, saveGeminiApiKey } from '../ai';
 
 const GOOGLE_REDIRECT_PENDING_KEY = 'kai_google_redirect_pending';
 const TEST_EMAIL = 'prueba@kai.app';
@@ -16,9 +17,15 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const [toastMessage, setToastMessage] = useState('Kai conectado');
   const [email, setEmail] = useState(TEST_EMAIL);
   const [password, setPassword] = useState('');
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_API_KEY_STORAGE) || '');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
+  const persistApiKey = () => {
+    saveGeminiApiKey(apiKey);
+  };
+
   useEffect(() => {
+    if (!firebaseEnabled || !auth) return;
     const redirectWasPending = sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === 'true';
     getRedirectResult(auth)
       .then((result) => {
@@ -69,6 +76,11 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   const handleGoogleLogin = async () => {
+    if (!firebaseEnabled || !auth) {
+      showToastMessage('Firebase no está configurado en este build. Usa el correo de prueba.');
+      return;
+    }
+    persistApiKey();
     try {
       const provider = new GoogleAuthProvider();
       provider.addScope('email');
@@ -88,11 +100,16 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   };
 
   const authenticateWithEmail = async () => {
+    if (!firebaseEnabled || !auth) {
+      showToastMessage('Firebase no está configurado en este build. Usa el correo de prueba.');
+      return;
+    }
     if (isAuthenticating) return;
     if (!email.trim() || !password) {
       showToastMessage('Escribe tu correo y tu contraseña.');
       return;
     }
+    persistApiKey();
 
     setIsAuthenticating(true);
     try {
@@ -143,7 +160,9 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   // Si el campo sigue con el correo de prueba y no hay contraseña, mantiene el
   // login simulado de siempre; con cualquier otro correo usa Firebase Auth.
   const handleTestEmailLogin = () => {
+    persistApiKey();
     if (email.trim() === TEST_EMAIL && !password) {
+      localStorage.setItem('kai_last_user', email.trim() || TEST_EMAIL);
       onLogin();
       return;
     }
@@ -262,6 +281,21 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
             placeholder="Tu contraseña"
             className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
           />
+        </motion.div>
+
+        {/* Campo de API de Gemini para hablar con Kai */}
+        <motion.div variants={itemVariants} className="mb-4">
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            autoComplete="off"
+            placeholder="API de Gemini (de aistudio.google.com)"
+            className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
+          />
+          <p className="text-white/30 text-xs mt-2 px-1 leading-relaxed">
+            Pega tu API key de Gemini (gratis en aistudio.google.com → Get API key). Se guarda solo en este dispositivo y es lo que usa Kai para responder.
+          </p>
         </motion.div>
 
         {/* Botón de continuar con email de prueba - ÚNICO que navega */}

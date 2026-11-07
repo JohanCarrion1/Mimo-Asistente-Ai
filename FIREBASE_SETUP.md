@@ -95,3 +95,12 @@ Los errores se muestran en la interfaz con un mensaje descriptivo.
 - [Documentación de Firebase Authentication](https://firebase.google.com/docs/auth)
 - [Firebase Console](https://console.firebase.google.com/)
 - [Guía de inicio rápido de Firebase](https://firebase.google.com/docs/web/setup)
+
+## Estado actual (nov 2026)
+
+- El archivo `.env` ya no está en el repositorio (y quedó ignorado en `.gitignore`).
+  Para desarrollo local con Firebase, crea tu propio `.env` con las variables
+  `VITE_FIREBASE_*`.
+- **Sin Firebase configurado la app sigue funcionando**: el login con
+  `prueba@kai.app` entra directo (sin contraseña) y la API key de Gemini se
+  pega en el login (se guarda en `localStorage`, clave `kai_api_key`).

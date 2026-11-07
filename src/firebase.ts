@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, FacebookAuthProvider, TwitterAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, FacebookAuthProvider, TwitterAuthProvider, type Auth } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,11 +11,17 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+// Firebase es opcional: sin .env la app funciona con el correo de prueba y la
+// API de Gemini que el usuario pega en el login.
+export const firebaseEnabled = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId
+);
 
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-export const facebookProvider = new FacebookAuthProvider();
-export const twitterProvider = new TwitterAuthProvider();
+const app = firebaseEnabled ? initializeApp(firebaseConfig) : null;
+
+export const auth: Auth | null = app ? getAuth(app) : null;
+export const googleProvider = firebaseEnabled ? new GoogleAuthProvider() : null;
+export const facebookProvider = firebaseEnabled ? new FacebookAuthProvider() : null;
+export const twitterProvider = firebaseEnabled ? new TwitterAuthProvider() : null;
 
 export default app;
