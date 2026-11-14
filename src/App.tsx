@@ -1,4 +1,5 @@
-import { askKai, ChatTurn } from './ai';
+import { askKai } from './ai';
+import { appendTurn, newConversation, readConversations, writeConversations, type Conversation } from './conversations';
 import { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
 import { auth, firebaseEnabled } from './firebase';
@@ -12,7 +13,39 @@ import SettingsScreen from './components/SettingsScreen';
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat' | 'settings'>('splash');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatTurn[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState('');
+  const [storageError, setStorageError] = useState(false);
+  const messages = conversations.find(c => c.id === activeId)?.messages || [];
+  const session = useRef<string | null>(null);
+  const pendingRequest = useRef<AbortController | null>(null);
+
+  const activateSession = (id: string | null) => {
+    if (session.current === id) return;
+    pendingRequest.current?.abort();
+    pendingRequest.current = null;
+    session.current = id;
+    setIsThinking(false);
+    setInput('');
+    setStorageError(false);
+    const saved = id ? readConversations(id) : [];
+    const initial = saved.length ? saved : [newConversation()];
+    setConversations(id ? initial : []);
+    setActiveId(id ? initial[0].id : '');
+  };
+
+  useEffect(() => {
+    if (session.current) setStorageError(!writeConversations(session.current, conversations));
+  }, [conversations]);
+
+  useEffect(() => () => pendingRequest.current?.abort(), []);
+
+  const startConversation = () => {
+    const conversation = newConversation();
+    setConversations(prev => [conversation, ...prev]);
+    setActiveId(conversation.id);
+    setIsDrawerOpen(false);
+  };
   const [isThinking, setIsThinking] = useState(false);
   const [input, setInput] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
@@ -36,12 +69,14 @@ export default function App() {
     if (!firebaseEnabled || !auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
+        activateSession(user.uid);
         hadUser.current = true;
         sessionStorage.removeItem('kai_google_redirect_pending');
         localStorage.setItem('kai_last_user', user.email || user.uid);
         setUserEmail(user.email || user.uid);
         setCurrentScreen(localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome');
       } else {
+        activateSession(null);
         localStorage.removeItem('kai_last_user');
         setUserEmail(null);
         // Solo se vuelve al splash si había una sesión activa: si el usuario
@@ -53,6 +88,7 @@ export default function App() {
   }, []);
 
   const handleSignOut = async () => {
+    activateSession(null);
     try {
       if (auth) await signOut(auth);
     } catch (error) {
@@ -68,17 +104,30 @@ export default function App() {
   };
 
   const handleAskKai = async (text: string) => {
+    text = text.trim();
+    if (!text || pendingRequest.current || !session.current || !activeId) return;
+    const controller = new AbortController();
+    pendingRequest.current = controller;
+    const targetId = activeId;
+    const owner = session.current;
     setIsThinking(true);
-    setMessages(prev => [...prev, { role: "user", text }]);
+    setConversations(prev => appendTurn(prev, targetId, { role: 'user', text }));
     try {
-      const reply = await askKai(text, messages);
-      setMessages(prev => [...prev, { role: "kai", text: reply }]);
+      const reply = await askKai(text, messages, controller.signal);
+      if (session.current === owner && !controller.signal.aborted) {
+        setConversations(prev => appendTurn(prev, targetId, { role: 'kai', text: reply }));
+      }
     } catch (error) {
-      console.error("Error Kai:", error);
-      const detail = error instanceof Error ? error.message : 'Hubo un error, intenta de nuevo.';
-      setMessages(prev => [...prev, { role: "kai", text: detail.slice(0, 200) }]);
+      if (controller.signal.aborted || session.current !== owner) return;
+      const detail = error instanceof Error && error.name === 'TimeoutError'
+        ? 'La IA tardó demasiado. Intenta de nuevo.'
+        : error instanceof Error ? error.message : 'Hubo un error, intenta de nuevo.';
+      setConversations(prev => appendTurn(prev, targetId, { role: 'kai', text: detail.slice(0, 200) }));
     } finally {
-      setIsThinking(false);
+      if (pendingRequest.current === controller) {
+        pendingRequest.current = null;
+        setIsThinking(false);
+      }
     }
   };
 
@@ -117,7 +166,7 @@ export default function App() {
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <LoginScreen onLogin={() => setCurrentScreen('welcome')} />
+          <LoginScreen onLogin={() => { activateSession('guest'); setUserEmail('prueba@kai.app'); setCurrentScreen('welcome'); }} />
         </motion.div>
       </AnimatePresence>
     );
@@ -168,7 +217,7 @@ export default function App() {
           exit={{ opacity: 0, x: 50 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <SettingsScreen onBack={() => setCurrentScreen('chat')} />
+          <SettingsScreen onBack={() => setCurrentScreen('chat')} onSignOut={handleSignOut} userEmail={userEmail} />
         </motion.div>
       </AnimatePresence>
     );
@@ -206,7 +255,7 @@ export default function App() {
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
             className="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50"
           >
-            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} userEmail={userEmail} />
+            <DrawerContent conversations={conversations} activeId={activeId} onNewConversation={startConversation} onSelectConversation={(id) => { setActiveId(id); setIsDrawerOpen(false); }} onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} userEmail={userEmail} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -261,6 +310,7 @@ export default function App() {
         </button>
       </header>
 
+      {storageError && <p role="alert" className="px-5 text-amber-300 text-sm">No se pudo guardar el historial en este navegador.</p>}
       {/* Mensajes de Kai */}
       {messages.length > 0 && (
         <section className="px-5 pt-4 space-y-3 overflow-y-auto max-h-64">
@@ -308,6 +358,8 @@ export default function App() {
         <div className="flex items-center bg-[#2A2A2A] rounded-full px-2 py-2 gap-2">
           {/* Botón enviar */}
           <button
+            disabled={isThinking}
+            aria-label="Enviar mensaje"
             onClick={handleSubmit}
             className="flex-shrink-0 w-10 h-10 rounded-full bg-[#3B82F6] flex items-center justify-center"
           >
@@ -372,21 +424,13 @@ function SuggestionChip({ text, onClick }: { text: string; onClick?: () => void 
   );
 }
 
-function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose: () => void; onSettings: () => void; onSignOut: () => void; userEmail: string | null }) {
+function DrawerContent({ onClose, onSettings, onSignOut, userEmail, conversations, activeId, onNewConversation, onSelectConversation }: {
+  onClose: () => void; onSettings: () => void; onSignOut: () => void; userEmail: string | null;
+  conversations: Conversation[]; activeId: string; onNewConversation: () => void; onSelectConversation: (id: string) => void;
+}) {
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
 
-  const conversationHistory = [
-    "Saludo inicial",
-    "Encender música",
-    "Hora actual",
-    "Tomar captura de pantalla",
-    "Chat general",
-    "Activar modo avión",
-    "Extensiones de JavaScript",
-    "Nivel de batería",
-    "Configurar alarma",
-    "Buscar en la web"
-  ];
+
 
   return (
     <div className="h-full flex flex-col overflow-y-auto">
@@ -413,7 +457,7 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose:
           </button>
 
           {/* Ícono de nueva conversación */}
-          <button className="p-2 rounded-full hover:bg-white/5 transition-colors">
+          <button onClick={onNewConversation} aria-label="Nueva conversación" className="p-2 rounded-full hover:bg-white/5 transition-colors">
             <svg
               width="20"
               height="20"
@@ -471,7 +515,7 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose:
       </button>
 
       {/* Botón Conversación nueva (destacado) */}
-      <button className="flex items-center gap-3 px-5 py-3 mx-3 my-2 rounded-xl bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 transition-colors">
+      <button onClick={onNewConversation} className="flex items-center gap-3 px-5 py-3 mx-3 my-2 rounded-xl bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 transition-colors">
         <svg
           width="20"
           height="20"
@@ -514,12 +558,14 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose:
         {/* Lista de historial */}
         {conversationsExpanded && (
           <div className="pb-4">
-            {conversationHistory.map((conversation, index) => (
+            {conversations.map((conversation) => (
               <button
-                key={index}
+                key={conversation.id}
+                onClick={() => onSelectConversation(conversation.id)}
+                aria-current={conversation.id === activeId}
                 className="flex items-center w-full px-5 py-2.5 hover:bg-white/5 transition-colors text-left"
               >
-                <span className="text-white/60 text-sm truncate">{conversation}</span>
+                <span className="text-white/60 text-sm truncate">{conversation.title}</span>
               </button>
             ))}
           </div>
@@ -557,3 +603,4 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose:
     </div>
   );
 }
+

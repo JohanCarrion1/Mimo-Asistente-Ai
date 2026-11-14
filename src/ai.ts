@@ -52,6 +52,7 @@ export function getProvider(): AiProvider {
 }
 
 export function saveAiProvider(provider: AiProvider) {
+  savedApiKey();
   localStorage.setItem(AI_PROVIDER_STORAGE, provider);
 }
 
@@ -59,28 +60,36 @@ export function providerInfo(provider: AiProvider): AiProviderInfo {
   return PROVIDERS[provider];
 }
 
+export function savedApiKey(provider: AiProvider = getProvider()): string {
+  // Migrate the old shared key to its selected provider before switching.
+  const legacy = localStorage.getItem(GEMINI_API_KEY_STORAGE)?.trim();
+  if (legacy) {
+    localStorage.setItem(`${GEMINI_API_KEY_STORAGE}:${getProvider()}`, legacy);
+    localStorage.removeItem(GEMINI_API_KEY_STORAGE);
+  }
+  return localStorage.getItem(`${GEMINI_API_KEY_STORAGE}:${provider}`)?.trim() || '';
+}
+
 function getApiKey(): string {
-  const saved = localStorage.getItem(GEMINI_API_KEY_STORAGE)?.trim() || '';
-  return saved || import.meta.env.VITE_GEMINI_API_KEY || '';
+  const provider = getProvider();
+  return savedApiKey(provider) || (provider === 'gemini' ? import.meta.env?.VITE_GEMINI_API_KEY || '' : '');
 }
 
 export function saveGeminiApiKey(key: string) {
-  const trimmed = key.trim();
-  if (trimmed) {
-    localStorage.setItem(GEMINI_API_KEY_STORAGE, trimmed);
-  } else {
-    localStorage.removeItem(GEMINI_API_KEY_STORAGE);
-  }
+  const storageKey = `${GEMINI_API_KEY_STORAGE}:${getProvider()}`;
+  if (key.trim()) localStorage.setItem(storageKey, key.trim());
+  else localStorage.removeItem(storageKey);
+  localStorage.removeItem(GEMINI_API_KEY_STORAGE);
 }
 
-export async function askKai(message: string, history: ChatTurn[] = []): Promise<string> {
+export async function askKai(message: string, history: ChatTurn[] = [], signal?: AbortSignal): Promise<string> {
   const provider = getProvider();
   const info = PROVIDERS[provider];
   const API_KEY = getApiKey();
   if (!API_KEY) throw new Error('Falta la API key: pégala en el inicio de sesión.');
 
   if (provider === 'gemini') {
-    return askGemini(API_KEY, message, history);
+    return askGemini(API_KEY, message, history, signal);
   }
 
   // OpenRouter y Mistral usan la API de chat al estilo OpenAI.
@@ -91,6 +100,7 @@ export async function askKai(message: string, history: ChatTurn[] = []): Promise
   ];
 
   const res = await fetch(info.endpoint, {
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_KEY}` },
     body: JSON.stringify({ model: info.model, messages, temperature: 0.8, max_tokens: 300 }),
@@ -100,13 +110,14 @@ export async function askKai(message: string, history: ChatTurn[] = []): Promise
   return data.choices?.[0]?.message?.content?.trim() || 'No te entendí, ¿puedes repetirlo?';
 }
 
-async function askGemini(API_KEY: string, message: string, history: ChatTurn[]): Promise<string> {
+async function askGemini(API_KEY: string, message: string, history: ChatTurn[], signal?: AbortSignal): Promise<string> {
   const contents = [
     ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'model' : 'user', parts: [{ text: t.text }] })),
     { role: 'user', parts: [{ text: message }] },
   ];
 
   const res = await fetch(PROVIDERS.gemini.endpoint, {
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
     body: JSON.stringify({
@@ -119,3 +130,4 @@ async function askGemini(API_KEY: string, message: string, history: ChatTurn[]):
   const data = await res.json();
   return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No te entendí, ¿puedes repetirlo?';
 }
+

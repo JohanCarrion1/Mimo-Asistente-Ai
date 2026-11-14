@@ -73,14 +73,31 @@ class KaiPreferences(context: Context) {
     /** API de Gemini pegada en el login; se guarda solo en este teléfono y
      *  sobrevive al cierre de sesión. */
     var geminiApiKey: String
-        get() = prefs.getString(KEY_GEMINI_API_KEY, null)?.trim().orEmpty()
-        set(value) = prefs.edit { putString(KEY_GEMINI_API_KEY, value.trim()) }
+        get() {
+            migrateApiKey()
+            return prefs.getString("$KEY_GEMINI_API_KEY:$aiProvider", null)?.trim().orEmpty()
+        }
+        set(value) {
+            migrateApiKey()
+            prefs.edit { putString("$KEY_GEMINI_API_KEY:$aiProvider", value.trim()) }
+        }
+
+    private fun migrateApiKey() {
+        val legacy = prefs.getString(KEY_GEMINI_API_KEY, null) ?: return
+        prefs.edit {
+            putString("$KEY_GEMINI_API_KEY:$aiProvider", legacy)
+            remove(KEY_GEMINI_API_KEY)
+        }
+    }
 
     /** Proveedor de IA elegido en el login: "gemini", "openrouter" o "mistral". */
     var aiProvider: String
         get() = prefs.getString(KEY_AI_PROVIDER, null)?.takeIf { it in GeminiService.PROVIDERS }
             ?: GeminiService.DEFAULT_PROVIDER
-        set(value) = prefs.edit { putString(KEY_AI_PROVIDER, value) }
+        set(value) {
+            migrateApiKey()
+            prefs.edit { putString(KEY_AI_PROVIDER, value) }
+        }
 
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS, true)
@@ -192,3 +209,4 @@ class KaiPreferences(context: Context) {
         const val DEFAULT_BUBBLE_Y = 0.45f
     }
 }
+

@@ -8,6 +8,9 @@ import com.kai.app.data.model.ChatRole
 import com.kai.app.data.model.ChatTurn
 import com.kai.app.kaiContainer
 import com.kai.app.util.Haptics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,45 +37,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _conversations = MutableStateFlow<List<ConversationEntity>>(emptyList())
     val conversations = _conversations.asStateFlow()
 
+    private val conversationMutex = Mutex()
     private var conversationId = -1L
     private var messagesJob: Job? = null
 
     init {
         viewModelScope.launch {
-            conversationId = repository.ensureConversation(prefs.lastConversationId)
-            prefs.lastConversationId = conversationId
-            collectMessages()
+            ensureConversation()
 
             repository.observeConversations().collect { _conversations.value = it }
         }
     }
 
     fun ask(text: String) {
-        if (text.isBlank()) return
+        val message = text.trim()
+        if (message.isEmpty() || _isThinking.value) return
+        _isThinking.value = true
         if (prefs.hapticsEnabled) Haptics.tick(getApplication())
 
         viewModelScope.launch {
-            ensureConversation()
-            _isThinking.value = true
             try {
-                repository.addMessage(conversationId, ChatRole.USER, text)
-            } catch (e: Exception) {
-                _isThinking.value = false
-                return@launch
-            }
-            try {
-                val history = repository.history(conversationId).dropLast(1)
-                val reply = geminiService.askKai(
-                    message = text,
-                    history = history,
-                    model = prefs.aiModel,
-                    temperature = prefs.aiTemperature,
-                )
-                repository.addMessage(conversationId, ChatRole.KAI, reply)
-                speakReply(reply)
-                if (prefs.notificationsEnabled) notifications.notifyAiResponse(reply)
-            } catch (e: Exception) {
-                repository.addMessage(conversationId, ChatRole.KAI, errorMessage(e))
+                val targetId = ensureConversation()
+                repository.addMessage(targetId, ChatRole.USER, message)
+                try {
+                    val history = repository.history(targetId).dropLast(1)
+                    val reply = geminiService.askKai(
+                        message = message,
+                        history = history,
+                        model = prefs.aiModel,
+                        temperature = prefs.aiTemperature,
+                    )
+                    repository.addMessage(targetId, ChatRole.KAI, reply)
+                    speakReply(reply)
+                    if (prefs.notificationsEnabled) notifications.notifyAiResponse(reply)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    repository.addMessage(targetId, ChatRole.KAI, errorMessage(e))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A storage failure must not leave the send button permanently disabled.
             } finally {
                 _isThinking.value = false
             }
@@ -82,9 +88,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** Adds a Kai message directly (quick actions like time/battery/greeting). */
     fun systemReply(text: String) {
         viewModelScope.launch {
-            ensureConversation()
             try {
-                repository.addMessage(conversationId, ChatRole.KAI, text)
+                val targetId = ensureConversation()
+                repository.addMessage(targetId, ChatRole.KAI, text)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 return@launch
             }
@@ -125,33 +133,34 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun newConversation() {
         viewModelScope.launch {
-            conversationId = repository.newConversation()
-            prefs.lastConversationId = conversationId
-            _messages.value = emptyList()
-            collectMessages()
+            conversationMutex.withLock {
+                activateConversation(repository.newConversation())
+            }
         }
     }
 
     fun selectConversation(id: Long) {
         viewModelScope.launch {
-            conversationId = repository.ensureConversation(id)
-            prefs.lastConversationId = conversationId
-            collectMessages()
+            conversationMutex.withLock {
+                activateConversation(repository.ensureConversation(id))
+            }
         }
     }
 
-    private suspend fun ensureConversation() {
+    private suspend fun ensureConversation(): Long = conversationMutex.withLock {
         if (conversationId <= 0L) {
-            conversationId = repository.ensureConversation(prefs.lastConversationId)
-            prefs.lastConversationId = conversationId
-            collectMessages()
+            activateConversation(repository.ensureConversation(prefs.lastConversationId))
         }
+        conversationId
     }
 
-    private fun collectMessages() {
+    private fun activateConversation(id: Long) {
+        conversationId = id
+        prefs.lastConversationId = id
+        _messages.value = emptyList()
         messagesJob?.cancel()
         messagesJob = viewModelScope.launch {
-            repository.observeMessages(conversationId).collect { _messages.value = it }
+            repository.observeMessages(id).collect { _messages.value = it }
         }
     }
 }

@@ -8,9 +8,11 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface SettingsScreenProps {
   onBack: () => void;
+  onSignOut: () => void;
+  userEmail: string | null;
 }
 
-export default function SettingsScreen({ onBack }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onSignOut, userEmail }: SettingsScreenProps) {
   const [sonicResponse, setSonicResponse] = useState(true);
   const [useWhileLocked, setUseWhileLocked] = useState(true);
   const [fullVoiceResponses, setFullVoiceResponses] = useState(true);
@@ -88,7 +90,7 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
             </div>
             <div className="flex-1">
               <p className="text-white/60 text-sm">Cuenta</p>
-              <p className="text-white font-medium">prueba@kai.app</p>
+              <p className="text-white font-medium">{userEmail || 'Invitado'}</p>
             </div>
           </div>
         </div>
@@ -161,7 +163,7 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
           />
           <SettingsItem
             title="Salir de Kai"
-            onClick={() => {}}
+            onClick={onSignOut}
           />
           <SettingsItem
             title="Acerca de Kai"
@@ -237,3 +239,4 @@ function SettingsToggleItem({
     </div>
   );
 }
+

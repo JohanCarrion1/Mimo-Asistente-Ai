@@ -90,6 +90,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         prefs.googleRedirectPending = true
         try {
             authRepository.signInWithGoogle(context)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _toast.value = "No pudimos iniciar sesión con Google. Prueba con el correo electrónico."
         } finally {
@@ -138,3 +140,4 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         const val TEST_EMAIL = "prueba@kai.app"
     }
 }
+

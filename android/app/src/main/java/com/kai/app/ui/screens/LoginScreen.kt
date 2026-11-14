@@ -223,7 +223,12 @@ fun LoginScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { aiProvider = option.id },
+                            .clickable {
+                                viewModel.saveGeminiApiKey(apiKey)
+                                viewModel.saveAiProvider(option.id)
+                                aiProvider = option.id
+                                apiKey = viewModel.geminiApiKey
+                            },
                     ) {
                         Text(
                             text = option.label,
@@ -336,3 +341,4 @@ private fun LoginOptionButton(
         }
     }
 }
+

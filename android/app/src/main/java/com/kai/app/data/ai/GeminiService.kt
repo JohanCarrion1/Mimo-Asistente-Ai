@@ -9,6 +9,12 @@ import com.kai.app.data.prefs.KaiPreferences
 import com.kai.app.data.model.ChatTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import java.io.IOException
+import kotlin.coroutines.resumeWithException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class GeminiService(private val prefs: KaiPreferences) {
 
     private val client = OkHttpClient.Builder()
+        .callTimeout(60, TimeUnit.SECONDS)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
@@ -35,7 +42,9 @@ class GeminiService(private val prefs: KaiPreferences) {
         temperature: Float = DEFAULT_TEMPERATURE,
     ): String =
         withContext(Dispatchers.IO) {
-            val apiKey = prefs.geminiApiKey.ifBlank { BuildConfig.GEMINI_API_KEY }
+            val apiKey = prefs.geminiApiKey.ifBlank {
+                if (prefs.aiProvider == PROVIDER_GEMINI) BuildConfig.GEMINI_API_KEY else ""
+            }
             if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: pégala en el inicio de sesión")
             if (prefs.aiProvider != PROVIDER_GEMINI) {
                 return@withContext askOpenAiCompatible(prefs.aiProvider, apiKey, message, history, temperature)
@@ -79,7 +88,7 @@ class GeminiService(private val prefs: KaiPreferences) {
                 .post(body.toString().toRequestBody(jsonMediaType))
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            execute(request).use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     throw RuntimeException("Gemini ${response.code}: $raw")
@@ -87,6 +96,20 @@ class GeminiService(private val prefs: KaiPreferences) {
                 extractText(raw)
             }
         }
+
+    private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resume(response) { _, value, _ -> value.close() }
+            }
+        })
+    }
 
     /** OpenRouter y Mistral usan la API de chat al estilo OpenAI. */
     private suspend fun askOpenAiCompatible(
@@ -126,7 +149,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             .post(body.toString().toRequestBody(jsonMediaType))
             .build()
 
-        return client.newCall(request).execute().use { response ->
+        return execute(request).use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw RuntimeException("${info.label} ${response.code}: $raw")
@@ -211,3 +234,4 @@ class GeminiService(private val prefs: KaiPreferences) {
         """.trimIndent()
     }
 }
+

@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface LoginScreenProps {
   onLogin: () => void;
 }
 
-import { signInWithRedirect, getRedirectResult, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { signInWithRedirect, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, firebaseEnabled } from '../firebase';
-import { GEMINI_API_KEY_STORAGE, saveGeminiApiKey, getProvider, saveAiProvider, providerInfo, type AiProvider } from '../ai';
+import { savedApiKey, saveGeminiApiKey, getProvider, saveAiProvider, providerInfo, type AiProvider } from '../ai';
 
 const GOOGLE_REDIRECT_PENDING_KEY = 'kai_google_redirect_pending';
 const TEST_EMAIL = 'prueba@kai.app';
@@ -17,38 +17,13 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const [toastMessage, setToastMessage] = useState('Kai conectado');
   const [email, setEmail] = useState(TEST_EMAIL);
   const [password, setPassword] = useState('');
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_API_KEY_STORAGE) || '');
+  const [apiKey, setApiKey] = useState(() => savedApiKey());
   const [aiProvider, setAiProvider] = useState<AiProvider>(() => getProvider());
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   const persistApiKey = () => {
     saveGeminiApiKey(apiKey);
   };
-
-  useEffect(() => {
-    if (!firebaseEnabled || !auth) return;
-    const redirectWasPending = sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === 'true';
-    getRedirectResult(auth)
-      .then((result) => {
-        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        if (result?.user) {
-          // La navegación la resuelve el listener de App, que decide entre
-          // 'welcome' y 'chat' según la bandera de onboarding.
-          console.log("Login exitoso:", result.user.email);
-        } else if (redirectWasPending) {
-          // El redirect llegó pero Firebase no devolvió resultado: se perdió
-          // porque el contexto no es seguro (http por IP) o el usuario canceló.
-          console.warn(
-            "Google Auth: se inició un redirect pero no hay resultado. " +
-            "Verifica que la app se sirva por HTTPS o en localhost."
-          );
-        }
-      })
-      .catch((error: any) => {
-        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        console.error("Error en redirect:", error.code, error.message);
-      });
-  }, []);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -143,14 +118,14 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
   const handleXLogin = () => {
     // Placeholder para implementar autenticación con X/Twitter
     // Aquí se conectará la API de X OAuth
-    showToastMessage();
+    showToastMessage('Este método todavía no está disponible. Usa Google o correo.');
   };
 
   // TODO: Conectar OAuth de Facebook
   const handleFacebookLogin = () => {
     // Placeholder para implementar autenticación con Facebook
     // Aquí se conectará la API de Facebook OAuth
-    showToastMessage();
+    showToastMessage('Este método todavía no está disponible. Usa Google o correo.');
   };
 
   // Autenticación real con Firebase Auth usando el correo y contraseña de abajo
@@ -292,7 +267,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
               <button
                 key={p}
                 type="button"
-                onClick={() => { setAiProvider(p); saveAiProvider(p); }}
+                onClick={() => { persistApiKey(); saveAiProvider(p); setAiProvider(p); setApiKey(savedApiKey(p)); }}
                 className={`py-3 px-2 rounded-xl text-sm font-semibold border transition-colors ${
                   aiProvider === p
                     ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
@@ -364,3 +339,4 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
     </div>
   );
 }
+
