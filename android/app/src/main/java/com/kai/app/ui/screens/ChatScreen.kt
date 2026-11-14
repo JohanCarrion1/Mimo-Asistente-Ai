@@ -89,6 +89,7 @@ import com.kai.app.ui.theme.KaiSurface
 import com.kai.app.ui.theme.KaiSurfaceVariant
 import com.kai.app.ui.theme.KaiTextMuted
 import com.kai.app.util.NativeActions
+import com.kai.app.util.findActivity
 import com.kai.app.viewmodel.ChatViewModel
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -298,7 +299,7 @@ fun ChatScreen(
         ) {
             ChatHeader(
                 onMenu = { scope.launch { drawerState.open() } },
-                onNewConversation = { chatViewModel.newConversation() },
+                onMinimize = { context.findActivity()?.moveTaskToBack(true) },
                 onLongPressTitle = { runSideButton() },
             )
 
@@ -424,7 +425,7 @@ fun ChatScreen(
 @Composable
 private fun ChatHeader(
     onMenu: () -> Unit,
-    onNewConversation: () -> Unit,
+    onMinimize: () -> Unit,
     onLongPressTitle: () -> Unit,
 ) {
     Row(
@@ -458,8 +459,8 @@ private fun ChatHeader(
                 style = MaterialTheme.typography.titleLarge,
             )
         }
-        IconButton(onClick = onNewConversation) {
-            Icon(Icons.Filled.Close, contentDescription = "Nueva conversación", tint = Color.White)
+        IconButton(onClick = onMinimize) {
+            Icon(Icons.Filled.Close, contentDescription = "Minimizar Mimo", tint = Color.White)
         }
     }
 }
