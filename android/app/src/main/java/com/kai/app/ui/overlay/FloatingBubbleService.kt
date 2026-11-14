@@ -26,6 +26,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kai.app.MainActivity
 import com.kai.app.R
+import com.kai.app.kaiContainer
+import kotlinx.coroutines.delay
 
 /**
  * Bixby-style floating bubble overlay. A [TYPE_APPLICATION_OVERLAY] window hosts
@@ -41,6 +43,14 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
 
 
     companion object {
+        const val ACTION_SHOW = "com.kai.app.SHOW_VOICE_PANEL"
+        fun show(context: Context, text: String, submit: Boolean) {
+            if (!Settings.canDrawOverlays(context)) return
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, FloatingBubbleService::class.java)
+                    .setAction(ACTION_SHOW).putExtra("text", text).putExtra("submit", submit))
+            }
+        }
         const val BUBBLE_DP = 64f
         const val PANEL_WIDTH_DP = 332f
         const val PANEL_HEIGHT_DP = 540f
@@ -95,7 +105,7 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
         screenH = dm.heightPixels
         controller = OverlayController(applicationContext)
         createChannel()
-        main().post { ensureOverlay(wm) }
+        if (applicationContext.kaiContainer.prefs.bubbleEnabled) main().post { ensureOverlay(wm) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -120,7 +130,16 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
             stopSelf()
             return START_NOT_STICKY
         }
-        return START_STICKY
+        if (intent?.action == ACTION_SHOW) {
+            controller.setOpen(true)
+            controller.setInput(intent.getStringExtra("text").orEmpty())
+            ensureOverlay(getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+            resizeWindow(true)
+            if (intent.getBooleanExtra("submit", false)) controller.submit()
+        } else if (!applicationContext.kaiContainer.prefs.bubbleEnabled) {
+            stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
     private fun ensureOverlay(wm: WindowManager) {
@@ -139,8 +158,29 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
             setViewTreeViewModelStoreOwner(this@FloatingBubbleService)
             setContent {
                 val isOpen by controller.isOpen.collectAsState()
-                LaunchedEffect(isOpen) {
-                    resizeWindow(isOpen)
+                val thinking by controller.isThinking.collectAsState()
+                val input by controller.input.collectAsState()
+                val messages by controller.messages.collectAsState()
+                LaunchedEffect(isOpen, messages.size, thinking) {
+                    if (!isOpen && !applicationContext.kaiContainer.prefs.bubbleEnabled) stopSelf()
+                    else resizeWindow(isOpen)
+                }
+                LaunchedEffect(isOpen, thinking, input) {
+                    if (isOpen && !thinking && !applicationContext.kaiContainer.prefs.bubbleEnabled) {
+                        delay(60_000)
+                        stopSelf()
+                    }
+                }
+                LaunchedEffect(thinking) {
+                    val hidden = thinking && applicationContext.kaiContainer.prefs.screenAgentEnabled
+                    overlayView?.visibility = if (hidden) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                    if (::params.isInitialized) {
+                        resizeWindow(isOpen)
+                        if (hidden) {
+                            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            runCatching { wm.updateViewLayout(overlayView, params) }
+                        }
+                    }
                 }
                 OverlayRoot(
                     controller = controller,
@@ -194,11 +234,22 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
         params.height = (if (open) PANEL_HEIGHT_DP * density else BUBBLE_DP * density).toInt()
         params.x = params.x.coerceIn(0, (screenW - params.width).coerceAtLeast(0))
         params.y = params.y.coerceIn(0, (screenH - params.height).coerceAtLeast(0))
+        params.gravity = Gravity.TOP or Gravity.START
+        if (open && !applicationContext.kaiContainer.prefs.bubbleEnabled) {
+            params.width = minOf((screenW * 0.94f).toInt(), (380 * density).toInt())
+            params.height = minOf((screenH * 0.48f).toInt(), ((if (controller.messages.value.isEmpty() && !controller.isThinking.value) 132 else 340) * density).toInt())
+            params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            params.x = 0
+            params.y = (24 * density).toInt()
+        }
         params.flags = if (open) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (controller.isThinking.value && applicationContext.kaiContainer.prefs.screenAgentEnabled) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
         params.softInputMode = if (open) {
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -245,6 +296,7 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
         }
         overlayView = null
         if (::controller.isInitialized) controller.destroy()
+        com.kai.app.voice.WakeWordService.resume()
         viewModelStore.clear()
         super.onDestroy()
     }

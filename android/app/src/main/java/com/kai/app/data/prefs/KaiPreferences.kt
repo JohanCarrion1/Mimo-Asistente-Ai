@@ -174,8 +174,12 @@ class KaiPreferences(context: Context) {
 
     /** Floating Bixby-style bubble: enabled flag + normalized anchor position. */
     var bubbleEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BUBBLE_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_BUBBLE_ENABLED, value) }
+        get() = prefs.getBoolean("bubble_always_visible_opt_in_v2", false)
+        set(value) = prefs.edit { putBoolean("bubble_always_visible_opt_in_v2", value) }
+
+    var wakeWordEnabled: Boolean
+        get() = prefs.getBoolean("wake_word_enabled", false)
+        set(value) = prefs.edit { putBoolean("wake_word_enabled", value) }
 
     var bubbleX: Float
         get() = prefs.getFloat(KEY_BUBBLE_X, DEFAULT_BUBBLE_X)

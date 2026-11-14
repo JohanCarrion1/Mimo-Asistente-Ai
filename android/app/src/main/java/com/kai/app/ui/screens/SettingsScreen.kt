@@ -69,6 +69,8 @@ import com.kai.app.ui.components.SettingsSliderItem
 import com.kai.app.ui.components.SettingsToggleItem
 import com.kai.app.ui.components.SettingsValueItem
 import com.kai.app.ui.overlay.FloatingBubbleService
+import com.kai.app.voice.WakeWordService
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kai.app.ui.theme.KaiBackground
 import com.kai.app.ui.theme.KaiBlue
 import com.kai.app.ui.theme.KaiDivider
@@ -102,7 +104,32 @@ fun SettingsScreen(
     var useWhileLocked by remember { mutableStateOf(prefs.useWhileLocked) }
     var fullVoiceResponses by remember { mutableStateOf(prefs.fullVoiceResponses) }
     var receiveNews by remember { mutableStateOf(prefs.receiveNews) }
+    var wakeEnabled by remember { mutableStateOf(prefs.wakeWordEnabled) }
+    val wakeStatus by WakeWordService.status.collectAsStateWithLifecycle()
+    fun enableWake() {
+        if (!WakeWordService.supported(context)) {
+            Toast.makeText(context, "Este teléfono no tiene reconocimiento de voz local disponible (requiere Android 12 o posterior y un motor local instalado)", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.wakeWordEnabled = true
+        wakeEnabled = true
+        prefs.bubbleEnabled = false
+        FloatingBubbleService.stop(context)
+        runCatching { WakeWordService.start(context) }.onFailure {
+            prefs.wakeWordEnabled = false
+            wakeEnabled = false
+            Toast.makeText(context, "Android no permitió iniciar la escucha. Vuelve a intentarlo desde esta pantalla.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) enableWake()
+        else Toast.makeText(context, "La activación por voz necesita los permisos de micrófono y notificación", Toast.LENGTH_LONG).show()
+    }
     var bubbleEnabled by remember { mutableStateOf(prefs.bubbleEnabled) }
+    LaunchedEffect(wakeStatus) {
+        wakeEnabled = prefs.wakeWordEnabled
+        bubbleEnabled = prefs.bubbleEnabled
+    }
 
     var showVoiceRecord by remember { mutableStateOf(false) }
     var showVoiceLanguage by remember { mutableStateOf(false) }
@@ -258,7 +285,25 @@ fun SettingsScreen(
             }
 
             SettingsCard {
-                SettingsToggleItem("Botón flotante", bubbleEnabled) { toggleBubble(it) }
+                SettingsToggleItem("Mostrar burbuja permanentemente", bubbleEnabled) { toggleBubble(it) }
+                SettingsToggleItem("Activar al decir Mimo (voz local)", wakeEnabled) { enabled ->
+                    if (!enabled) {
+                        wakeEnabled = false
+                        prefs.wakeWordEnabled = false
+                        WakeWordService.stop(context)
+                        if (!prefs.bubbleEnabled) FloatingBubbleService.stop(context)
+                    } else if (!Settings.canDrawOverlays(context)) {
+                        toast("Habilita mostrar sobre otras apps y después activa la voz")
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                    } else {
+                        bubbleEnabled = false
+                        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                        wakePermissionLauncher.launch(permissions.toTypedArray())
+                    }
+                }
+                Text("Con esta opción activa, el micrófono escucha localmente con una notificación visible. El panel aparece al decir Mimo; se cierra con X o tras un minuto sin actividad. No se utiliza reconocimiento de voz en la nube para detectar la palabra.", modifier = Modifier.padding(16.dp))
+                Text(wakeStatus, modifier = Modifier.padding(16.dp))
             }
 
             SettingsCard {

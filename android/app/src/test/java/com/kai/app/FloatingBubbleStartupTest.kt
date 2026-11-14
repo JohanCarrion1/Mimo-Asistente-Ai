@@ -19,6 +19,7 @@ import org.robolectric.shadows.ShadowSettings
 @Config(application = KaiApplication::class, sdk = [28])
 class FloatingBubbleStartupTest {
     @Test fun floatingComposeViewHasOwnersBeforeItIsAttached() {
+        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.bubbleEnabled = true
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
         try {
@@ -35,6 +36,20 @@ class FloatingBubbleStartupTest {
             controller.destroy()
             ShadowSettings.setCanDrawOverlays(false)
             shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+    @Test fun serviceDoesNotAddAnOverlayByDefault() {
+        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.bubbleEnabled = false
+        ShadowSettings.setCanDrawOverlays(true)
+        val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
+        try {
+            controller.startCommand(0, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            val field = FloatingBubbleService::class.java.getDeclaredField("overlayView").apply { isAccessible = true }
+            assertNull(field.get(controller.get()))
+        } finally {
+            controller.destroy()
+            ShadowSettings.setCanDrawOverlays(false)
         }
     }
 }

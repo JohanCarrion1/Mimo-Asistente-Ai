@@ -42,7 +42,14 @@ class MainActivity : ComponentActivity() {
      * permission by launching the system's overlay settings page. */
     private fun maybeStartBubble() {
         val prefs = application.kaiContainer.prefs
-        if (!prefs.bubbleEnabled) return
+        if (prefs.wakeWordEnabled && com.kai.app.voice.WakeWordService.supported(this) &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching { com.kai.app.voice.WakeWordService.start(this) }
+        }
+        if (!prefs.bubbleEnabled) {
+            FloatingBubbleService.stop(this)
+            return
+        }
         if (!Settings.canDrawOverlays(this)) {
             if (!prefs.overlayPermissionPrompted) {
                 prefs.overlayPermissionPrompted = true
@@ -69,3 +76,4 @@ class MainActivity : ComponentActivity() {
         runCatching { FloatingBubbleService.start(applicationContext) }
     }
 }
+

@@ -17,8 +17,7 @@ en Mimo o su burbuja. No hay frases de usuario predefinidas. El modelo recibe
 la tarea, el historial, los elementos accesibles de la pantalla y las apps
 instaladas para elegir un paso, observar su resultado y continuar. Esto usa
 la API configurada y puede consumir saldo. Los campos identificados como
-contraseña se omiten. No se utiliza escucha permanente ni palabra de activación
-en segundo plano: se inicia el micrófono con el botón existente.
+contraseña se omiten. La activación por voz local puede habilitarse explícitamente en Ajustes, según la sección siguiente. El botón de micrófono sigue disponible.
 
 Cada interacción presenta un diálogo de aprobación con la tarea original y
 el paso propuesto; «Detener tarea» lo cancela. Se comprueba que la pantalla
@@ -50,3 +49,28 @@ anidadas, contenedores desplazables, escritura, lectura de resultado y nodos
 protegidos/obsoletos. Estas pruebas no representan una medida de cobertura de
 apps de terceros: no se afirma un porcentaje de apps compatibles ni un 100%
 de éxito. La confirmación por paso se conserva.
+
+## Activación por voz y panel temporal
+
+La burbuja permanente queda apagada por defecto también al actualizar desde
+versiones antiguas. Se puede habilitar manualmente como opción independiente.
+Para invocar el panel con la voz, abrir Ajustes, conceder mostrar sobre otras
+apps y activar «Activar al decir Mimo (voz local)». Se solicitan micrófono y,
+desde Android 13, notificaciones. Funciona únicamente si Android 12 o posterior
+y un motor de reconocimiento local están disponibles; no se sustituye por
+un reconocedor de voz en la nube. Puede requerir descargar español desde los
+ajustes del motor del teléfono. La pantalla de Ajustes informa del estado.
+
+La escucha utiliza un servicio de micrófono en primer plano y una notificación
+con «Detener». El audio se entrega al reconocedor local del sistema; Mimo no
+guarda grabaciones para detectar la palabra. El texto de la petición después
+de «Mimo» se envía al proveedor de IA al terminar el reconocimiento. La palabra
+sola abre el panel y deja 12 segundos para dictar una petición. El panel se
+cierra con X y se oculta tras un minuto de inactividad; no deja un icono
+flotante salvo que el usuario haya habilitado esa otra opción.
+
+Android y el motor pueden interrumpir la escucha; se detiene tras errores
+repetidos, informa de indisponibilidad y se puede reactivar desde la app.
+No es un detector de hotword integrado en el hardware ni se ha medido su
+precisión en el teléfono del usuario. Durante el dictado manual o una tarea
+se pausa para evitar dos reconocedores simultáneos.

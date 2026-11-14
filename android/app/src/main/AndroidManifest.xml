@@ -30,6 +30,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- Device commands (Wi-Fi, Bluetooth) -->
@@ -88,6 +89,7 @@
             android:name=".screen.capture.ScreenshotForegroundService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+        <service android:name=".voice.WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".agent.ScreenAccessService" android:label="Mimo" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/mimo_accessibility" />

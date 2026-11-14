@@ -17,6 +17,7 @@ class TextToSpeechHelper(
 ) {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
+    val isSpeaking: Boolean get() = tts?.isSpeaking == true
     private var ready = false
     private var pending: String? = null
 

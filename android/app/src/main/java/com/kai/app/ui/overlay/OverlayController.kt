@@ -71,6 +71,7 @@ class OverlayController(private val appContext: Context) {
         val text = _input.value.trim()
         if (text.isEmpty() || _isThinking.value) return
         _input.value = ""
+        com.kai.app.voice.WakeWordService.pause()
         _messages.value = _messages.value + BubbleMsg(fromUser = true, text)
         scope.launch { run(text) }
     }
@@ -93,6 +94,7 @@ class OverlayController(private val appContext: Context) {
             appendKai(friendlyError(e))
         } finally {
             _isThinking.value = false
+            com.kai.app.voice.WakeWordService.resume()
         }
     }
 
@@ -128,6 +130,7 @@ class OverlayController(private val appContext: Context) {
     // --- Mic ---------------------------------------------------------------
 
     fun toggleMic() {
+        com.kai.app.voice.WakeWordService.pause()
         if (_isListening.value) {
             stopListening()
         } else {
@@ -197,6 +200,7 @@ class OverlayController(private val appContext: Context) {
         }
         recognizer = null
         _isListening.value = false
+        com.kai.app.voice.WakeWordService.resume()
     }
 
     // --- Position persistence ------------------------------------------------
