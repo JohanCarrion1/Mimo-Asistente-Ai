@@ -24,8 +24,10 @@ class WakeWordService : Service(), RecognitionListener {
         private var active: WakeWordService? = null
         private val _status = MutableStateFlow("Desactivado")
         val status = _status.asStateFlow()
-        fun supported(context: Context): Boolean = Build.VERSION.SDK_INT >= 31 &&
+        fun localAvailable(context: Context): Boolean = Build.VERSION.SDK_INT >= 31 &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+        fun supported(context: Context, allowSystem: Boolean = false): Boolean = localAvailable(context) ||
+            (allowSystem && runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false))
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
         }
@@ -36,6 +38,7 @@ class WakeWordService : Service(), RecognitionListener {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var paused = false
+    private var localMode = true
     private var awaitingCommand = false
     private var errors = 0
     private var suppressedSession = false
@@ -43,7 +46,7 @@ class WakeWordService : Service(), RecognitionListener {
     private val expire = Runnable {
         if (awaitingCommand) {
             awaitingCommand = false
-            _status.value = "Escuchando «Mimo» en este dispositivo"
+            _status.value = "Escuchando «Mimo» (${if (localMode) "local" else "motor del sistema"})"
             if (!kaiContainer.prefs.bubbleEnabled) FloatingBubbleService.stop(this)
         }
     }
@@ -56,21 +59,23 @@ class WakeWordService : Service(), RecognitionListener {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") { kaiContainer.prefs.wakeWordEnabled = false; stopSelf(); return START_NOT_STICKY }
-        if (!kaiContainer.prefs.wakeWordEnabled || !supported(this) ||
+        if (!kaiContainer.prefs.wakeWordEnabled || !supported(this, kaiContainer.prefs.allowSystemWakeRecognition) ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
             (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
             fail("Activación local no disponible o sin permiso de micrófono")
             return START_NOT_STICKY
         }
+        localMode = localAvailable(this)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, WakeWordService::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE)
         try {
             startForeground(ID, NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Mimo: activación por voz local")
+                .setContentTitle(if (localMode) "Mimo: activación por voz local" else "Mimo: voz del sistema (puede usar Internet)")
                 .setContentText("Micrófono activo. Di «Mimo». Puedes detenerlo aquí.")
                 .setContentIntent(open).setOngoing(true).addAction(0, "Detener", stop).build())
-            if (recognizer == null && Build.VERSION.SDK_INT >= 31) {
-                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { it.setRecognitionListener(this) }
+            if (recognizer == null) {
+                recognizer = (if (localMode && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                    else SpeechRecognizer.createSpeechRecognizer(this)).also { it.setRecognitionListener(this) }
                 listen()
             }
         } catch (_: Exception) { fail("No se pudo iniciar el reconocimiento local. Abre Ajustes de Mimo.") }
@@ -83,7 +88,7 @@ class WakeWordService : Service(), RecognitionListener {
             return
         }
         suppressedSession = false
-        _status.value = if (awaitingCommand) "Dime qué necesitas…" else "Escuchando «Mimo» en este dispositivo"
+        _status.value = if (awaitingCommand) "Dime qué necesitas…" else "Escuchando «Mimo» (${if (localMode) "local" else "motor del sistema"})"
         try {
             recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -126,7 +131,7 @@ class WakeWordService : Service(), RecognitionListener {
     override fun onError(error: Int) {
         if (paused) return
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
-            fail("El motor local necesita el permiso de micrófono o el idioma español descargado")
+            fail("El motor de voz necesita permiso de micrófono o un idioma español compatible")
             return
         }
         if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) errors++

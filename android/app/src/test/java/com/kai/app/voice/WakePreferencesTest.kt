@@ -20,6 +20,7 @@ class WakePreferencesTest {
         val prefs = KaiPreferences(app)
         assertFalse(prefs.bubbleEnabled)
         assertFalse(prefs.wakeWordEnabled)
+        assertFalse(prefs.allowSystemWakeRecognition)
         assertFalse(WakeWordService.supported(app))
     }
     @Test fun explicitChoicesPersist() {
@@ -28,7 +29,9 @@ class WakePreferencesTest {
         assertTrue(KaiPreferences(app).bubbleEnabled)
         prefs.bubbleEnabled = false
         prefs.wakeWordEnabled = true
+        prefs.allowSystemWakeRecognition = true
         assertFalse(KaiPreferences(app).bubbleEnabled)
         assertTrue(KaiPreferences(app).wakeWordEnabled)
+        assertTrue(KaiPreferences(app).allowSystemWakeRecognition)
     }
 }

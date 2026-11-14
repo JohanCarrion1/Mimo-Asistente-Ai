@@ -177,6 +177,10 @@ class KaiPreferences(context: Context) {
         get() = prefs.getBoolean("bubble_always_visible_opt_in_v2", false)
         set(value) = prefs.edit { putBoolean("bubble_always_visible_opt_in_v2", value) }
 
+    var allowSystemWakeRecognition: Boolean
+        get() = prefs.getBoolean("wake_allow_system_recognizer", false)
+        set(value) = prefs.edit { putBoolean("wake_allow_system_recognizer", value) }
+
     var wakeWordEnabled: Boolean
         get() = prefs.getBoolean("wake_word_enabled", false)
         set(value) = prefs.edit { putBoolean("wake_word_enabled", value) }

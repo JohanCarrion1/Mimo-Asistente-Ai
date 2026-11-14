@@ -74,3 +74,14 @@ repetidos, informa de indisponibilidad y se puede reactivar desde la app.
 No es un detector de hotword integrado en el hardware ni se ha medido su
 precisión en el teléfono del usuario. Durante el dictado manual o una tarea
 se pausa para evitar dos reconocedores simultáneos.
+
+### Alternativa de compatibilidad del motor del sistema
+
+Si no hay reconocimiento local, la opción independiente «Permitir motor del
+sistema si no hay voz local (puede usar Internet)» permite usar el reconocedor
+instalado del teléfono. Está apagada por defecto. Ese proveedor puede procesar
+audio por Internet, según sus condiciones; EXTRA_PREFER_OFFLINE es una
+preferencia, no una garantía, en este modo. La notificación y el estado distinguen
+voz local de motor del sistema. Con un motor local disponible se sigue usando
+la API de reconocimiento local. Sin ninguno de los dos motores no se activa
+la escucha. La opción de activación se llama ahora «Activar al decir Mimo».

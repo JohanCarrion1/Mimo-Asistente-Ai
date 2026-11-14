@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
      * permission by launching the system's overlay settings page. */
     private fun maybeStartBubble() {
         val prefs = application.kaiContainer.prefs
-        if (prefs.wakeWordEnabled && com.kai.app.voice.WakeWordService.supported(this) &&
+        if (prefs.wakeWordEnabled && com.kai.app.voice.WakeWordService.supported(this, prefs.allowSystemWakeRecognition) &&
             androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { com.kai.app.voice.WakeWordService.start(this) }
         }

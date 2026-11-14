@@ -104,11 +104,12 @@ fun SettingsScreen(
     var useWhileLocked by remember { mutableStateOf(prefs.useWhileLocked) }
     var fullVoiceResponses by remember { mutableStateOf(prefs.fullVoiceResponses) }
     var receiveNews by remember { mutableStateOf(prefs.receiveNews) }
+    var allowSystemWake by remember { mutableStateOf(prefs.allowSystemWakeRecognition) }
     var wakeEnabled by remember { mutableStateOf(prefs.wakeWordEnabled) }
     val wakeStatus by WakeWordService.status.collectAsStateWithLifecycle()
     fun enableWake() {
-        if (!WakeWordService.supported(context)) {
-            Toast.makeText(context, "Este teléfono no tiene reconocimiento de voz local disponible (requiere Android 12 o posterior y un motor local instalado)", Toast.LENGTH_LONG).show()
+        if (!WakeWordService.supported(context, prefs.allowSystemWakeRecognition)) {
+            Toast.makeText(context, "No hay un motor compatible. Puedes habilitar la alternativa del sistema, si está instalada, o instalar reconocimiento de voz en tu teléfono", Toast.LENGTH_LONG).show()
             return
         }
         prefs.wakeWordEnabled = true
@@ -286,7 +287,7 @@ fun SettingsScreen(
 
             SettingsCard {
                 SettingsToggleItem("Mostrar burbuja permanentemente", bubbleEnabled) { toggleBubble(it) }
-                SettingsToggleItem("Activar al decir Mimo (voz local)", wakeEnabled) { enabled ->
+                SettingsToggleItem("Activar al decir Mimo", wakeEnabled) { enabled ->
                     if (!enabled) {
                         wakeEnabled = false
                         prefs.wakeWordEnabled = false
@@ -302,7 +303,16 @@ fun SettingsScreen(
                         wakePermissionLauncher.launch(permissions.toTypedArray())
                     }
                 }
-                Text("Con esta opción activa, el micrófono escucha localmente con una notificación visible. El panel aparece al decir Mimo; se cierra con X o tras un minuto sin actividad. No se utiliza reconocimiento de voz en la nube para detectar la palabra.", modifier = Modifier.padding(16.dp))
+                SettingsToggleItem("Permitir motor del sistema si no hay voz local (puede usar Internet)", allowSystemWake) {
+                    allowSystemWake = it
+                    prefs.allowSystemWakeRecognition = it
+                    if (!it && prefs.wakeWordEnabled && !WakeWordService.localAvailable(context)) {
+                        prefs.wakeWordEnabled = false
+                        wakeEnabled = false
+                        WakeWordService.stop(context)
+                    }
+                }
+                Text("La escucha usa el micrófono y una notificación visible. Prefiere el motor local. Si autorizas la alternativa del sistema, el proveedor del teléfono puede procesar audio en Internet. El panel aparece al decir Mimo, se cierra con X o tras un minuto sin actividad.", modifier = Modifier.padding(16.dp))
                 Text(wakeStatus, modifier = Modifier.padding(16.dp))
             }
 
