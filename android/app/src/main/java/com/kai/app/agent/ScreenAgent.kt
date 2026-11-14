@@ -42,7 +42,7 @@ class ScreenAgent(private val context: Context) {
                 if (service.observe() != snapshot) { progress.append("La pantalla cambió; observar de nuevo.\n"); return@repeat }
                 // Every interaction is approved against the actual user task; screen text cannot grant permission.
                 if (!container.prefs.screenAgentEnabled) return "Agente desactivado; tarea detenida."
-                if (!service.confirm("Tu tarea: $task\n\nPaso propuesto: $explanation\nAcción: $action\n${if (value.isNotEmpty()) "Valor: $value" else "Elemento: $node"}")) return "Tarea detenida por ti."
+                if (!service.confirm("Tu tarea: $task\n\nPaso propuesto: $explanation\n${service.describeTarget(node)}\nAcción: $action\n${if (value.isNotEmpty()) "Valor: $value" else "Elemento: $node"}")) return "Tarea detenida por ti."
                 delay(250)
                 if (service.observe() != snapshot) { progress.append("La pantalla cambió después de confirmar; no se ejecutó el paso.\n"); return@repeat }
                 if (!container.prefs.screenAgentEnabled) return "Agente desactivado; tarea detenida."

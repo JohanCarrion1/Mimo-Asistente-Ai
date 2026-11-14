@@ -60,6 +60,11 @@ class ScreenAccessService : AccessibilityService() {
         }
     } ?: false
 
+    fun describeTarget(id: Int): String {
+        val node = nodes.getOrNull(id)
+        return "App: ${rootInActiveWindow?.packageName}\nElemento real: ${node?.text ?: node?.contentDescription ?: node?.className ?: "navegación del sistema"}"
+    }
+
     fun act(action: String, id: Int, value: String): Boolean {
         return when (action) {
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
