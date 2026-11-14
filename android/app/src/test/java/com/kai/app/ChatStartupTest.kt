@@ -41,8 +41,10 @@ class ChatStartupTest {
         compose.waitUntil(15000) {
             compose.onAllNodesWithText("Conversación guardada").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Conversación guardada").performScrollTo()
-        compose.onNodeWithText("Conversación guardada").assertIsDisplayed()
+        // The drawer also contains the conversation title, even when closed.
+        val message = hasText("Conversación guardada") and !hasClickAction()
+        compose.onNode(message).performScrollTo()
+        compose.onNode(message).assertIsDisplayed()
         compose.onNodeWithText("Organizar mi día").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("Mensaje nuevo")
         compose.onNodeWithContentDescription("Enviar").performClick()
