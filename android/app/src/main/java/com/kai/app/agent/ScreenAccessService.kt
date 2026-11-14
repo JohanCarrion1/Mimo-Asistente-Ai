@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Rect
+import kotlinx.coroutines.delay
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -17,7 +19,7 @@ class ScreenAccessService : AccessibilityService() {
     private val nodes = mutableListOf<AccessibilityNodeInfo>()
     override fun onServiceConnected() { active = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-    override fun onInterrupt() { active = null }
+    override fun onInterrupt() { /* Feedback interruption does not revoke accessibility access. */ }
     override fun onDestroy() { active = null; super.onDestroy() }
 
     fun observe(): String {
@@ -30,10 +32,19 @@ class ScreenAccessService : AccessibilityService() {
             if (depth > 30 || nodes.size >= 160 || node.isPassword || !node.isVisibleToUser) return
             val id = nodes.size
             nodes.add(node)
+            val bounds = Rect().also { node.getBoundsInScreen(it) }
             list.add(JsonObject().apply {
                 addProperty("id", id)
                 addProperty("text", node.text?.toString()?.take(200))
                 addProperty("description", node.contentDescription?.toString()?.take(200))
+                addProperty("resourceId", node.viewIdResourceName)
+                addProperty("class", node.className?.toString())
+                addProperty("bounds", bounds.toShortString())
+                addProperty("enabled", node.isEnabled)
+                addProperty("selected", node.isSelected)
+                addProperty("checked", if (node.isCheckable) node.isChecked.toString() else "")
+                addProperty("focused", node.isFocused)
+                addProperty("longClickable", node.isLongClickable)
                 addProperty("clickable", node.isClickable)
                 addProperty("editable", node.isEditable)
                 addProperty("scrollable", node.isScrollable)
@@ -43,6 +54,17 @@ class ScreenAccessService : AccessibilityService() {
         walk(root, 0)
         result.add("nodes", list)
         return result.toString()
+    }
+
+    suspend fun observeSettled(): String {
+        var previous = observe()
+        repeat(6) {
+            delay(250)
+            val current = observe()
+            if (current == previous && current != "Pantalla no disponible") return current
+            previous = current
+        }
+        return previous
     }
 
     suspend fun confirm(description: String): Boolean = withTimeoutOrNull(60_000) {
@@ -75,16 +97,7 @@ class ScreenAccessService : AccessibilityService() {
             }
             else -> {
                 val node = nodes.getOrNull(id) ?: return false
-                if (node.isPassword || !node.isEnabled || !node.refresh()) return false
-                when (action) {
-                    "click" -> node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    "scroll" -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                    "scrollBack" -> node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
-                    "type" -> node.isEditable && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
-                    })
-                    else -> false
-                }
+                NodeActions.perform(node, action, value)
             }
         }
     }

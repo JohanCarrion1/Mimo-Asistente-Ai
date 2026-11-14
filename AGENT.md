@@ -33,3 +33,20 @@ garantía de que el modelo logre cualquier tarea. Las pruebas automáticas
 validan configuración, persistencia y rechazo de endpoints inseguros; el
 control real necesita validación en un teléfono y una API válida. No se ha
 probado contra servicios externos de pago ni contra apps de terceros reales.
+
+## Compatibilidad ampliada
+
+El agente resuelve etiquetas e iconos dentro de filas o tarjetas pulsables,
+enfoca campos y comprueba que el texto se haya escrito, busca el contenedor
+desplazable de un elemento y admite desplazamientos horizontales y pulsación
+larga. Desde Android 11 puede usar la acción Buscar/Enviar/Hecho del teclado
+cuando el campo la expone. Espera observaciones estables y permite que el modelo
+espere cargas, corrige planes malformados con un número limitado de intentos y
+se detiene tras fallos o falta de cambios repetidos. Para informar «terminado»
+exige una evidencia literal de la observación actual y vuelve a leerla.
+
+Las pruebas Robolectric ejercitan nodos accesibles de Android con etiquetas
+anidadas, contenedores desplazables, escritura, lectura de resultado y nodos
+protegidos/obsoletos. Estas pruebas no representan una medida de cobertura de
+apps de terceros: no se afirma un porcentaje de apps compatibles ni un 100%
+de éxito. La confirmación por paso se conserva.

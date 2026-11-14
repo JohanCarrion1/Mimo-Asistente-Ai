@@ -24,4 +24,13 @@ class AgentStepTest {
             catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun completionRequiresVisibleEvidence() {
+        try { AgentStep.parse("""{"action":"done","explanation":"Terminado"}"""); fail("Falta evidencia") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals("Resultado visible", AgentStep.parse("""{"action":"done","explanation":"Terminado","evidence":"Resultado visible"}""").evidence)
+    }
+    @Test fun supportsWaitingAndKeyboardActionsWithoutUserCommandTemplates() {
+        assertEquals("wait", AgentStep.parse("""{"action":"wait","explanation":"Esperar la carga"}""").action)
+        assertEquals("enter", AgentStep.parse("""{"action":"enter","node":2,"explanation":"Buscar el texto escrito"}""").action)
+    }
 }
