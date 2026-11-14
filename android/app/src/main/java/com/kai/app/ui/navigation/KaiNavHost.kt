@@ -17,7 +17,7 @@ import com.kai.app.ui.screens.PermissionsScreen
 import com.kai.app.ui.screens.SettingsScreen
 import com.kai.app.ui.screens.SplashScreen
 import com.kai.app.ui.screens.WelcomeScreen
-import com.kai.app.viewmodel.AuthDestination
+import com.kai.app.data.auth.AuthDestination
 import com.kai.app.viewmodel.AuthViewModel
 
 @Composable
@@ -44,7 +44,11 @@ fun KaiNavHost() {
 
     NavHost(
         navController = navController,
-        startDestination = Routes.SPLASH,
+        startDestination = when (authViewModel.initialDestination) {
+            AuthDestination.CHAT -> Routes.CHAT
+            AuthDestination.WELCOME -> Routes.WELCOME
+            AuthDestination.SPLASH -> Routes.SPLASH
+        },
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding(),
@@ -97,3 +101,4 @@ fun KaiNavHost() {
         }
     }
 }
+

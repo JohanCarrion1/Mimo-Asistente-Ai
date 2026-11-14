@@ -1,4 +1,4 @@
-name: Descargar Mimo Pruebas
+name: Descargar Mimo
 
 on:
   push:
@@ -62,19 +62,19 @@ jobs:
         env:
           MIMO_PUBLISHABLE: 'true'
           MIMO_EXPECTED_PACKAGE: com.kai.app.preview
-          MIMO_APK_PREFIX: Mimo-Pruebas
+          MIMO_APK_PREFIX: Mimo
         run: node scripts/verify-apk.ts
       - name: Descargar APK Mimo Pruebas
         uses: actions/upload-artifact@v4
         with:
-          name: Mimo-Pruebas-${{ env.MIMO_VERSION_NAME }}
+          name: Mimo-${{ env.MIMO_VERSION_NAME }}
           path: dist-android/
           if-no-files-found: error
           retention-days: 90
       - name: Instrucciones de instalación
         run: |
-          echo "### Mimo Pruebas $MIMO_VERSION_NAME" >> "$GITHUB_STEP_SUMMARY"
-          echo "Descarga el artefacto Mimo-Pruebas-$MIMO_VERSION_NAME, extrae el ZIP y abre el APK. Se instala junto a Mimo y conserva la instalación antigua. Las versiones siguientes de Pruebas usan la misma identidad mientras se conserve la clave de desarrollo." >> "$GITHUB_STEP_SUMMARY"
+          echo "### Mimo $MIMO_VERSION_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Descarga el artefacto Mimo-$MIMO_VERSION_NAME, extrae el ZIP y abre el APK. Se instala junto a Mimo y conserva la instalación antigua. Las versiones siguientes de Pruebas usan la misma identidad mientras se conserve la clave de desarrollo." >> "$GITHUB_STEP_SUMMARY"
       - name: Limpiar copia temporal de firma
         if: always()
         run: rm -f "$RUNNER_TEMP/mimo-signing.keystore"

@@ -3,6 +3,7 @@ package com.kai.app.data.prefs
 import android.content.Context
 import androidx.core.content.edit
 import com.kai.app.data.ai.GeminiService
+import com.kai.app.data.auth.SessionRestoration
 
 /** What the (simulated) side button does when long-pressed on the Kai header. */
 enum class SideButtonAction(val label: String) {
@@ -44,6 +45,21 @@ class KaiPreferences(context: Context) {
     var lastUser: String?
         get() = prefs.getString(KEY_LAST_USER, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_LAST_USER) else putString(KEY_LAST_USER, value) }
+
+    val isGuestSession: Boolean
+        get() = prefs.getBoolean(KEY_GUEST_SESSION, lastUser == SessionRestoration.GUEST_EMAIL)
+
+    fun rememberGuestSession() = prefs.edit(commit = true) {
+        putBoolean(KEY_GUEST_SESSION, true)
+        putString(KEY_LAST_USER, SessionRestoration.GUEST_EMAIL)
+        putBoolean(KEY_ONBOARDING_DONE, true)
+        putString(KEY_USER_NAME, "Invitado")
+    }
+
+    fun rememberAuthenticatedUser(userId: String) = prefs.edit(commit = true) {
+        putBoolean(KEY_GUEST_SESSION, false)
+        putString(KEY_LAST_USER, userId)
+    }
 
     var onboardingDone: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -168,7 +184,8 @@ class KaiPreferences(context: Context) {
 
     fun clearOnboarding() = prefs.edit { remove(KEY_ONBOARDING_DONE) }
 
-    fun clearSession() = prefs.edit {
+    fun clearSession() = prefs.edit(commit = true) {
+        putBoolean(KEY_GUEST_SESSION, false)
         remove(KEY_LAST_USER)
         remove(KEY_ONBOARDING_DONE)
         remove(KEY_GOOGLE_REDIRECT_PENDING)
@@ -178,6 +195,7 @@ class KaiPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "kai_prefs"
+        private const val KEY_GUEST_SESSION = "kai_guest_session"
         private const val KEY_LAST_USER = "kai_last_user"
         private const val KEY_ONBOARDING_DONE = "kai_onboarding_done"
         private const val KEY_GOOGLE_REDIRECT_PENDING = "kai_google_redirect_pending"

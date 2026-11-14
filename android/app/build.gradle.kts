@@ -45,7 +45,7 @@ android {
         applicationId = "com.kai.app"
         val previewBuild = providers.gradleProperty("mimoPreview").orNull == "true"
         if (previewBuild) applicationIdSuffix = ".preview"
-        manifestPlaceholders["mimoAppLabel"] = if (previewBuild) "Mimo Pruebas" else "Mimo"
+        manifestPlaceholders["mimoAppLabel"] = "Mimo"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode
@@ -90,6 +90,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions { unitTests.isIncludeAndroidResources = true }
 
     buildFeatures {
         compose = true
@@ -149,6 +151,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

@@ -27,6 +27,8 @@ class AuthRepository {
 
     private val auth: FirebaseAuth? = runCatching { FirebaseAuth.getInstance() }.getOrNull()
 
+    val isConfigured: Boolean get() = auth != null
+
     val currentUser: FirebaseUser?
         get() = auth?.currentUser
 
@@ -109,3 +111,4 @@ class AuthRepository {
         return digest.joinToString("") { "%02x".format(it) }
     }
 }
+

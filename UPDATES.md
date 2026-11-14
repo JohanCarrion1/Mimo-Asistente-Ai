@@ -110,3 +110,16 @@ La clave de desarrollo no se publica dentro del artefacto descargable.
 El acceso actual de la integración no permite administrar Secrets (HTTP 403).
 El workflow principal de producción sigue requiriendo la clave permanente
 configurada por el propietario según las instrucciones anteriores.
+
+## Corrección de inicio en 1.1.2
+
+El nombre visible vuelve a ser **Mimo**. El APK conserva el paquete
+`com.kai.app.preview` y la firma de las versiones descargadas 1.1.0/1.1.1;
+actualiza esa misma instalación, antes llamada Mimo Pruebas, sin crear otra
+ni borrar sus preferencias. El artefacto se llama `Mimo-VERSION`.
+
+La sesión de invitado se guarda explícitamente y se restaura al abrir la app,
+aunque Firebase no esté configurado. La navegación arranca en el chat cuando
+el inicio ya fue completado. Cerrar la actividad no cierra la sesión. El botón
+«Cerrar sesión» sí elimina la sesión local. Las claves de IA y la conversación
+activa se conservan al cerrar y reabrir normalmente.

@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.kai.app.kaiContainer
+import com.kai.app.data.auth.AuthDestination
+import com.kai.app.data.auth.SessionRestoration
+import com.kai.app.data.auth.RestoredSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,14 +17,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Destinations the auth state can force the navigation graph to. */
-enum class AuthDestination { SPLASH, WELCOME, CHAT }
-
 /**
- * Kotlin port of the session logic that lived in App.tsx:
- *  - reacts to onAuthStateChanged
- *  - remembers `hadUser` to decide between splash / welcome / chat
- *  - mirrors the `kai_last_user` and `kai_onboarding_done` storage flags
+ * Restores local guest sessions independently of Firebase authentication.
+ * Startup navigation is resolved before rendering the welcome/chat graph.
  */
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -42,7 +40,20 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         prefs.aiProvider = provider
     }
 
-    private val _userEmail = MutableStateFlow(prefs.lastUser)
+    // Older builds erased the guest email on startup but left onboarding set.
+    // Recover only the local guest mode; a saved email never authenticates Firebase.
+    init {
+        if (!authRepository.isConfigured && prefs.onboardingDone && prefs.lastUser == null) {
+            prefs.rememberGuestSession()
+        }
+    }
+
+    private val initialSession = SessionRestoration.resolve(
+        authRepository.currentUser?.let { it.email ?: it.uid }, prefs.isGuestSession, prefs.onboardingDone,
+    )
+    val initialDestination = initialSession.destination
+    private var lastSession = initialSession
+    private val _userEmail = MutableStateFlow(initialSession.userId)
     val userEmail = _userEmail.asStateFlow()
 
     private val _destination = MutableSharedFlow<AuthDestination>(replay = 1, extraBufferCapacity = 1)
@@ -51,39 +62,38 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast = _toast.asStateFlow()
 
-    private var hadUser = false
-
     init {
         viewModelScope.launch {
             authRepository.authStateFlow().collect { user ->
-                if (user != null) {
-                    hadUser = true
+                val id = user?.let { it.email ?: it.uid }
+                if (id != null) {
                     prefs.googleRedirectPending = false
-                    val id = user.email ?: user.uid
-                    prefs.lastUser = id
-                    _userEmail.value = id
-                    _destination.emit(
-                        if (prefs.onboardingDone) AuthDestination.CHAT else AuthDestination.WELCOME,
-                    )
-                } else {
+                    prefs.rememberAuthenticatedUser(id)
+                } else if (!prefs.isGuestSession) {
                     prefs.lastUser = null
-                    _userEmail.value = null
-                    // Only bounce to the splash screen when a session ended.
-                    if (hadUser) _destination.emit(AuthDestination.SPLASH)
                 }
+                publishSession(SessionRestoration.resolve(id, prefs.isGuestSession, prefs.onboardingDone))
             }
+        }
+    }
+
+    private fun publishSession(session: RestoredSession) {
+        _userEmail.value = session.userId
+        if (session != lastSession) {
+            lastSession = session
+            _destination.tryEmit(session.destination)
         }
     }
 
     fun completeOnboarding() {
         prefs.onboardingDone = true
+        lastSession = lastSession.copy(destination = AuthDestination.CHAT)
     }
 
     fun signOut() {
         prefs.clearSession()
         authRepository.signOut()
-        _userEmail.value = null
-        _destination.tryEmit(AuthDestination.SPLASH)
+        publishSession(RestoredSession(null, AuthDestination.SPLASH))
     }
 
     suspend fun signInWithGoogle(context: Context) {
@@ -101,11 +111,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     /** `prueba@kai.app` shortcut: skips Firebase and drops the user straight into the chat. */
     fun continueWithTestAccount() {
-        prefs.lastUser = TEST_EMAIL
-        prefs.userName = "Invitado"
-        prefs.onboardingDone = true
-        _userEmail.value = TEST_EMAIL
-        _destination.tryEmit(AuthDestination.CHAT)
+        authRepository.signOut()
+        prefs.rememberGuestSession()
+        publishSession(SessionRestoration.resolve(null, true, true))
     }
 
     suspend fun emailLogin(email: String, password: String) {
@@ -137,7 +145,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        const val TEST_EMAIL = "prueba@kai.app"
+        const val TEST_EMAIL = SessionRestoration.GUEST_EMAIL
     }
 }
 
