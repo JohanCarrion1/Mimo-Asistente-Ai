@@ -47,7 +47,7 @@ class ScreenAccessService : AccessibilityService() {
 
     suspend fun confirm(description: String): Boolean = withTimeoutOrNull(60_000) {
         suspendCancellableCoroutine<Boolean> { continuation ->
-        val dialog = AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this@ScreenAccessService)
             .setTitle("Mimo solicita tu confirmación")
             .setMessage(description.take(1200))
             .setPositiveButton("Permitir este paso") { _, _ -> if (continuation.isActive) continuation.resume(true) { _, _, _ -> } }
