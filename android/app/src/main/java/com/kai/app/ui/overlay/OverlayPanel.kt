@@ -149,6 +149,7 @@ private fun OverlayPanel(
 
 @Composable
 private fun PanelHeader(onClose: () -> Unit) {
+    val wakeStatus by com.kai.app.voice.WakeWordService.status.collectAsState()
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +159,7 @@ private fun PanelHeader(onClose: () -> Unit) {
         Column {
             Text("Mimo", style = MaterialTheme.typography.titleMedium, color = Color.White)
             Text(
-                "¿En qué te ayudo?",
+                if (wakeStatus.startsWith("Dime")) "Escuchando…" else "¿En qué te ayudo?",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.6f),
             )

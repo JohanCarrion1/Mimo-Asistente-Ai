@@ -57,7 +57,8 @@ class WakeWordService : Service(), RecognitionListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") { kaiContainer.prefs.wakeWordEnabled = false; stopSelf(); return START_NOT_STICKY }
         if (!kaiContainer.prefs.wakeWordEnabled || !supported(this) ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
             fail("Activación local no disponible o sin permiso de micrófono")
             return START_NOT_STICKY
         }
@@ -99,9 +100,13 @@ class WakeWordService : Service(), RecognitionListener {
         if (!awaitingCommand && !phrase.detected) return
         if (!awaitingCommand) {
             awaitingCommand = true
+            _status.value = "Dime qué necesitas…"
             handler.removeCallbacks(expire)
             handler.postDelayed(expire, 12000)
-            FloatingBubbleService.show(this, "", false)
+            if (!FloatingBubbleService.show(this, "", false)) {
+                fail("Android no permitió abrir el panel de Mimo. Revisa el permiso de mostrar sobre otras apps.")
+                return
+            }
         }
         val command = if (phrase.detected) phrase.command else text.trim()
         if (final && command.isNotBlank()) {
@@ -130,6 +135,7 @@ class WakeWordService : Service(), RecognitionListener {
     }
     private fun fail(reason: String) {
         _status.value = reason
+        android.widget.Toast.makeText(this, reason, android.widget.Toast.LENGTH_LONG).show()
         kaiContainer.prefs.wakeWordEnabled = false
         stopSelf()
     }

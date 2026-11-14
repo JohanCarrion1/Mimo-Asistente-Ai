@@ -44,12 +44,12 @@ class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
 
     companion object {
         const val ACTION_SHOW = "com.kai.app.SHOW_VOICE_PANEL"
-        fun show(context: Context, text: String, submit: Boolean) {
-            if (!Settings.canDrawOverlays(context)) return
-            runCatching {
+        fun show(context: Context, text: String, submit: Boolean): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            return runCatching {
                 ContextCompat.startForegroundService(context, Intent(context, FloatingBubbleService::class.java)
                     .setAction(ACTION_SHOW).putExtra("text", text).putExtra("submit", submit))
-            }
+            }.isSuccess
         }
         const val BUBBLE_DP = 64f
         const val PANEL_WIDTH_DP = 332f
