@@ -29,6 +29,7 @@
     <!-- Floating bubble overlay -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- Device commands (Wi-Fi, Bluetooth) -->
@@ -76,7 +77,11 @@
         <!-- Always-visible Bixby-style bubble over other apps. -->
         <service
             android:name=".ui.overlay.FloatingBubbleService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled visible floating assistant for chat and supervised screen tasks" />
+        </service>
 
         <!-- Captures and saves a screenshot once a MediaProjection is granted. -->
         <service

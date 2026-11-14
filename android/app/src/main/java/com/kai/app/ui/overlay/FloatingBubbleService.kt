@@ -19,6 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kai.app.MainActivity
@@ -29,7 +32,13 @@ import com.kai.app.R
  * a tiny draggable bubble that expands into a chat panel (text + voice + Gemini
  * fallback). Runs as a foreground service so the bubble survives leaving Mimo.
  */
-class FloatingBubbleService : Service() {
+class FloatingBubbleService : androidx.lifecycle.LifecycleService(),
+    androidx.savedstate.SavedStateRegistryOwner, androidx.lifecycle.ViewModelStoreOwner {
+
+    private val savedStateController = androidx.savedstate.SavedStateRegistryController.create(this)
+    override val savedStateRegistry get() = savedStateController.savedStateRegistry
+    override val viewModelStore = androidx.lifecycle.ViewModelStore()
+
 
     companion object {
         const val BUBBLE_DP = 64f
@@ -71,9 +80,14 @@ class FloatingBubbleService : Service() {
     private var screenW = 0
     private var screenH = 0
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onBind(intent: Intent): IBinder? {
+        super.onBind(intent)
+        return null
+    }
 
     override fun onCreate() {
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
         super.onCreate()
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val dm = resources.displayMetrics
@@ -85,6 +99,7 @@ class FloatingBubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -109,6 +124,7 @@ class FloatingBubbleService : Service() {
     }
 
     private fun ensureOverlay(wm: WindowManager) {
+        if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED) return
         if (overlayView != null) return
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -118,6 +134,9 @@ class FloatingBubbleService : Service() {
         val bubblePx = (BUBBLE_DP * density).toInt()
 
         val view = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@FloatingBubbleService)
+            setViewTreeSavedStateRegistryOwner(this@FloatingBubbleService)
+            setViewTreeViewModelStoreOwner(this@FloatingBubbleService)
             setContent {
                 val isOpen by controller.isOpen.collectAsState()
                 LaunchedEffect(isOpen) {
@@ -221,10 +240,12 @@ class FloatingBubbleService : Service() {
 
     override fun onDestroy() {
         overlayView?.let { view ->
+            view.disposeComposition()
             runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
         }
         overlayView = null
-        controller.destroy()
+        if (::controller.isInitialized) controller.destroy()
+        viewModelStore.clear()
         super.onDestroy()
     }
 }
