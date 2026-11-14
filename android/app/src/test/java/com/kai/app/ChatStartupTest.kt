@@ -15,8 +15,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = KaiApplication::class, sdk = [28])
 class ChatStartupTest {
     private val compose = createAndroidComposeRule<MainActivity>()
@@ -39,6 +41,7 @@ class ChatStartupTest {
         compose.waitUntil(15000) {
             compose.onAllNodesWithText("Conversación guardada").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("Conversación guardada").performScrollTo()
         compose.onNodeWithText("Conversación guardada").assertIsDisplayed()
         compose.onNodeWithText("Organizar mi día").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("Mensaje nuevo")

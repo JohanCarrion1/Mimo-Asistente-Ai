@@ -58,6 +58,14 @@ jobs:
           cd android
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle assembleDebug testDebugUnitTest -PmimoPreview=true --console=plain
+      - name: Resultados de las pruebas Android
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-tests-${{ github.run_number }}
+          path: android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Verificar firma y versión
         env:
           MIMO_PUBLISHABLE: 'true'
