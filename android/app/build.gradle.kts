@@ -43,6 +43,9 @@ android {
 
     defaultConfig {
         applicationId = "com.kai.app"
+        val previewBuild = providers.gradleProperty("mimoPreview").orNull == "true"
+        if (previewBuild) applicationIdSuffix = ".preview"
+        manifestPlaceholders["mimoAppLabel"] = if (previewBuild) "Mimo Pruebas" else "Mimo"
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode

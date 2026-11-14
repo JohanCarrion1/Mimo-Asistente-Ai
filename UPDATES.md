@@ -89,3 +89,24 @@ no distribuir ese APK como actualización.
 Las propiedades `-PmimoVersionName=1.1.2` y `-PmimoVersionCode=1100005` permiten
 seleccionar una versión explícita en compilaciones locales. Deben mantenerse
 la misma identidad y un código que no retroceda.
+
+## Descargar y probar las mejoras ahora
+
+El workflow **Descargar Mimo Pruebas** publica el artefacto
+`Mimo-Pruebas-VERSION` en Actions. Extraer el ZIP y abrir su APK.
+Usa el paquete `com.kai.app.preview` y aparece como **Mimo Pruebas**:
+se instala junto a la app anterior sin desinstalarla ni borrar sus datos.
+No importa automáticamente el historial de la instalación anterior.
+
+Esta serie usa una identidad de desarrollo creada exclusivamente en la primera
+ ejecución del workflow y conservada en una ruta explícita de la caché de
+Actions, junto con su huella. Se guarda antes de compilar. Si desaparece,
+las ejecuciones siguientes fallan y no generan una firma distinta. La caché
+puede caducar; no equivale a una clave de producción permanente. Antes de
+cambiar de rama, workflow o perder esa caché, migrar esa identidad a Secrets.
+Su ámbito es la rama que genera el APK; otra rama no debe recrear la identidad.
+La clave de desarrollo no se publica dentro del artefacto descargable.
+
+El acceso actual de la integración no permite administrar Secrets (HTTP 403).
+El workflow principal de producción sigue requiriendo la clave permanente
+configurada por el propietario según las instrucciones anteriores.

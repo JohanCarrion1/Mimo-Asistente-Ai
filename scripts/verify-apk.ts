@@ -15,14 +15,14 @@ function run(command: string, args: string[]) {
 }
 const info = run(join(sdk, 'build-tools', tools, 'aapt'), ['dump', 'badging', apk]);
 const pkg = /^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'/m.exec(info);
-if (!pkg || pkg[1] !== 'com.kai.app' || pkg[2] !== process.env.MIMO_VERSION_CODE || pkg[3] !== process.env.MIMO_VERSION_NAME) {
+if (!pkg || pkg[1] !== (process.env.MIMO_EXPECTED_PACKAGE || 'com.kai.app') || pkg[2] !== process.env.MIMO_VERSION_CODE || pkg[3] !== process.env.MIMO_VERSION_NAME) {
   throw new Error('El APK no tiene el paquete o la versión esperados');
 }
 const signature = run(join(sdk, 'build-tools', tools, 'apksigner'), ['verify', '--verbose', '--print-certs', apk]);
 const fingerprint = verifyCertificate(signature, process.env.MIMO_SIGNING_CERT_SHA256 || '');
 if (process.env.MIMO_PUBLISHABLE === 'true') {
   mkdirSync('dist-android', { recursive: true });
-  copyFileSync(apk, `dist-android/Mimo-${pkg[3]}.apk`);
+  copyFileSync(apk, `dist-android/${process.env.MIMO_APK_PREFIX || 'Mimo'}-${pkg[3]}.apk`);
   writeFileSync('dist-android/version.json', JSON.stringify({ applicationId: pkg[1], versionCode: Number(pkg[2]), versionName: pkg[3], certificateSha256: fingerprint }, null, 2));
 }
 console.log(`APK verificado: Mimo ${pkg[3]} (${pkg[2]}), firma ${fingerprint}`);
