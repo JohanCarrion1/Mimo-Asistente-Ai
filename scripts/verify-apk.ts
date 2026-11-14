@@ -1,6 +1,7 @@
 import { readdirSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { verifyCertificate } from './apk-signature.ts';
 
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
 if (!sdk) throw new Error('Falta Android SDK');
@@ -18,8 +19,7 @@ if (!pkg || pkg[1] !== 'com.kai.app' || pkg[2] !== process.env.MIMO_VERSION_CODE
   throw new Error('El APK no tiene el paquete o la versión esperados');
 }
 const signature = run(join(sdk, 'build-tools', tools, 'apksigner'), ['verify', '--verbose', '--print-certs', apk]);
-const fingerprint = /Signer #1 certificate SHA-256 digest:\s*([a-fA-F0-9]+)/.exec(signature)?.[1].toUpperCase();
-if (!fingerprint || fingerprint !== process.env.MIMO_SIGNING_CERT_SHA256) throw new Error('La firma del APK no coincide con la clave configurada');
+const fingerprint = verifyCertificate(signature, process.env.MIMO_SIGNING_CERT_SHA256 || '');
 if (process.env.MIMO_PUBLISHABLE === 'true') {
   mkdirSync('dist-android', { recursive: true });
   copyFileSync(apk, `dist-android/Mimo-${pkg[3]}.apk`);

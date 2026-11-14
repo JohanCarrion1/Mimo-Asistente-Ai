@@ -64,9 +64,9 @@ en `1.1.0`. El workflow `Build APK` usa su contador `GITHUB_RUN_NUMBER`:
 
 | Ejecución | Versión visible | Código Android |
 | --- | --- | --- |
-| 3 | 1.1.0 | 1100003 |
-| 4 | 1.1.1 | 1100004 |
-| 5 | 1.1.2 | 1100005 |
+| 6 | 1.1.0 | 1100006 |
+| 7 | 1.1.1 | 1100007 |
+| 8 | 1.1.2 | 1100008 |
 
 Las ejecuciones de validación también consumen números; por eso puede haber
 saltos entre versiones distribuidas. Reintentar la misma ejecución conserva
