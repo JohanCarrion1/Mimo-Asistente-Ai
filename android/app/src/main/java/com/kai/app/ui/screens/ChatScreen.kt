@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -110,6 +116,11 @@ fun ChatScreen(
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(messages, isThinking) {
+        val count = messages.size + if (isThinking) 1 else 0
+        if (count > 0) chatListState.animateScrollToItem(count - 1)
+    }
     var input by rememberSaveable { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var showAlarmPicker by rememberSaveable { mutableStateOf(false) }
@@ -120,7 +131,7 @@ fun ChatScreen(
     }
 
     fun send(text: String) {
-        if (text.isBlank()) return
+        if (text.isBlank() || isThinking) return
         chatViewModel.ask(text.trim())
         input = ""
     }
@@ -295,6 +306,7 @@ fun ChatScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .background(KaiBackground),
         ) {
             ChatHeader(
@@ -303,12 +315,13 @@ fun ChatScreen(
                 onLongPressTitle = { runSideButton() },
             )
 
-            if (messages.isNotEmpty()) {
+            if (messages.isNotEmpty() || isThinking) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 256.dp)
-                        .padding(horizontal = 20.dp),
+                        .weight(1f),
+                    state = chatListState,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(messages) { turn -> ChatBubble(turn) }
@@ -322,29 +335,26 @@ fun ChatScreen(
                 }
             }
 
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp)) {
-                Text(
-                    text = "Puede decir",
-                    color = KaiBlue,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                SuggestionChip("¿Cómo está el clima hoy?") { send("¿Cómo está el clima hoy?") }
-                Spacer(Modifier.height(10.dp))
-                SuggestionChip("¿Qué hora es en Ciudad de México?") { send("¿Qué hora es en Ciudad de México?") }
-                Spacer(Modifier.height(10.dp))
-                SuggestionChip("Configura el modo No molestar de 11 PM a 6 AM") {
-                    send("Configura el modo No molestar de 11 PM a 6 AM")
+            if (messages.isEmpty() && !isThinking) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("¿En qué te ayudo?", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                    Text("Escribe o habla con Mimo", color = KaiTextMuted,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
+                    SuggestionChip("Organizar mi día") { send("Ayúdame a organizar mi día") }
+                    Spacer(Modifier.height(10.dp))
+                    SuggestionChip("Explorar una idea") { send("Ayúdame a desarrollar una idea") }
                 }
             }
-
-            Spacer(Modifier.weight(1f))
 
             if (listening) {
                 ListeningIndicator()
             }
 
             InputBar(
+                busy = isThinking,
                 value = input,
                 onValueChange = { input = it },
                 onSend = { send(input) },
@@ -497,6 +507,7 @@ private fun ChatBubble(turn: ChatTurn) {
         Surface(
             color = if (isUser) KaiBlue else KaiSurfaceVariant,
             shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.widthIn(max = 340.dp),
         ) {
             Text(
                 text = turn.text,
@@ -525,6 +536,7 @@ private fun ThinkingBubble() {
 
 @Composable
 private fun InputBar(
+    busy: Boolean,
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -544,16 +556,6 @@ private fun InputBar(
                 modifier = Modifier.padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(KaiBlue, CircleShape)
-                        .clickable(onClick = onVoice),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Mic, contentDescription = "Hablar", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -580,8 +582,13 @@ private fun InputBar(
                     )
                 }
 
-                IconButton(onClick = { if (value.isBlank()) onVoice() else onSend() }) {
-                    Icon(
+                IconButton(
+                    enabled = !busy,
+                    onClick = { if (value.isBlank()) onVoice() else onSend() },
+                    modifier = Modifier.size(44.dp).background(KaiBlue, CircleShape),
+                ) {
+                    if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Icon(
                         imageVector = if (value.isBlank()) Icons.Filled.Mic else Icons.Filled.Send,
                         contentDescription = if (value.isBlank()) "Micrófono" else "Enviar",
                         tint = Color.White,

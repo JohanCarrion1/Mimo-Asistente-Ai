@@ -17,6 +17,7 @@ export default function App() {
   const [activeId, setActiveId] = useState('');
   const [storageError, setStorageError] = useState(false);
   const messages = conversations.find(c => c.id === activeId)?.messages || [];
+  const chatEnd = useRef<HTMLDivElement | null>(null);
   const session = useRef<string | null>(null);
   const pendingRequest = useRef<AbortController | null>(null);
 
@@ -47,6 +48,10 @@ export default function App() {
     setIsDrawerOpen(false);
   };
   const [isThinking, setIsThinking] = useState(false);
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length, isThinking, activeId]);
+
   const [input, setInput] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
   const hadUser = useRef(false);
@@ -229,7 +234,7 @@ export default function App() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
-      className="min-h-screen bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden"
+      className="h-[100dvh] bg-black flex flex-col font-['Inter',sans-serif] relative overflow-hidden"
     >
       {/* Overlay */}
       <AnimatePresence>
@@ -313,7 +318,7 @@ export default function App() {
       {storageError && <p role="alert" className="px-5 text-amber-300 text-sm">No se pudo guardar el historial en este navegador.</p>}
       {/* Mensajes de Kai */}
       {messages.length > 0 && (
-        <section className="px-5 pt-4 space-y-3 overflow-y-auto max-h-64">
+        <section className="flex-1 min-h-0 px-5 py-4 space-y-3 overflow-y-auto">
           {messages.map((m, i) => (
             <motion.div
               key={i}
@@ -335,11 +340,12 @@ export default function App() {
               </div>
             </div>
           )}
+          <div ref={chatEnd} />
         </section>
       )}
 
       {/* Sección de sugerencias */}
-      <section className="px-5 pt-4">
+      {messages.length === 0 && <section className="flex-1 min-h-0 px-5 pt-4 overflow-y-auto">
         <p className="text-[#3B82F6] text-sm font-medium mb-3">
           Puede decir
         </p>
@@ -348,10 +354,7 @@ export default function App() {
           <SuggestionChip text="¿Qué hora es en Ciudad de México?" onClick={() => handleAskKai("¿Qué hora es en Ciudad de México?")} />
           <SuggestionChip text="Configura el modo No molestar de 11 PM a 6 AM" onClick={() => handleAskKai("Configura el modo No molestar de 11 PM a 6 AM")} />
         </div>
-      </section>
-
-      {/* Espacio vacío */}
-      <div className="flex-1" />
+      </section>}
 
       {/* Input bar */}
       <div className="px-4 pb-6 pt-4">

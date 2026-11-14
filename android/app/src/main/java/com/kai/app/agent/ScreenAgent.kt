@@ -19,7 +19,15 @@ class ScreenAgent(private val context: Context) {
         if (!lock.tryLock()) return "Ya estoy realizando una tarea. Detén o termina esa tarea antes de iniciar otra."
         try {
             val service = ScreenAccessService.active
-                ?: return "Activa el servicio de accesibilidad de Mimo desde Ajustes para controlar las apps."
+                ?: return container.geminiService.askKai(task, history,
+                    model = container.prefs.aiModel, temperature = container.prefs.aiTemperature,
+                    systemPrompt = """
+                        Eres Mimo, un asistente conversacional. Responde en el idioma del usuario, de forma clara y natural.
+                        El control de pantalla está sin permiso de accesibilidad. Esto NO impide conversar, explicar, redactar o ayudar a planificar.
+                        No respondas con un aviso de accesibilidad a preguntas normales. Solo explica cómo habilitarlo si la petición requiere operar otra app.
+                        No ejecutes ni afirmes haber ejecutado acciones. No dispones de ubicación, navegación web ni datos en tiempo real en este modo:
+                        no inventes el clima, noticias ni resultados en vivo. Pide la información necesaria u ofrece una alternativa honesta.
+                    """.trimIndent())
             val apps = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                 .map { "${it.loadLabel(context.packageManager)}: ${it.activityInfo.packageName}" }.distinct().take(200).joinToString("\n")
             val deadline = SystemClock.elapsedRealtime() + 180_000
