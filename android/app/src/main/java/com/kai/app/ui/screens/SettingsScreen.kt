@@ -95,9 +95,7 @@ fun SettingsScreen(
     var darkTheme by remember { mutableStateOf(themeController.mode.value != ThemeMode.LIGHT) }
     var notificationsEnabled by remember { mutableStateOf(prefs.notificationsEnabled) }
     var hapticsEnabled by remember { mutableStateOf(prefs.hapticsEnabled) }
-    var aiModel by remember { mutableStateOf(prefs.aiModel) }
     var aiTemperature by remember { mutableFloatStateOf(prefs.aiTemperature) }
-    var showModelMenu by remember { mutableStateOf(false) }
 
     // Voice/dispositivo preferences now backed by SharedPreferences.
     var soundResponses by remember { mutableStateOf(prefs.soundResponses) }
@@ -213,33 +211,6 @@ fun SettingsScreen(
             }
 
             SettingsCard {
-                Box {
-                    SettingsValueItem("Modelo", aiModel, onClick = { showModelMenu = true })
-                    DropdownMenu(
-                        expanded = showModelMenu,
-                        onDismissRequest = { showModelMenu = false },
-                        containerColor = KaiSurface,
-                        modifier = Modifier.width(260.dp),
-                    ) {
-                        GeminiService.AVAILABLE_MODELS.forEach { model ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = model,
-                                        color = if (model == aiModel) KaiBlue else KaiTextSecondary,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                },
-                                onClick = {
-                                    aiModel = model
-                                    prefs.aiModel = model
-                                    showModelMenu = false
-                                },
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(color = KaiDivider)
                 SettingsSliderItem(
                     title = "Temperatura",
                     value = aiTemperature,

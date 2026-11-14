@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ScreenAccessService : AccessibilityService() {
     companion object { var active: ScreenAccessService? = null; private set }
@@ -44,7 +45,8 @@ class ScreenAccessService : AccessibilityService() {
         return result.toString()
     }
 
-    suspend fun confirm(description: String): Boolean = suspendCancellableCoroutine { continuation ->
+    suspend fun confirm(description: String): Boolean = withTimeoutOrNull(60_000) {
+        suspendCancellableCoroutine<Boolean> { continuation ->
         val dialog = AlertDialog.Builder(this)
             .setTitle("Mimo solicita tu confirmación")
             .setMessage(description.take(1200))
@@ -55,7 +57,8 @@ class ScreenAccessService : AccessibilityService() {
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         dialog.show()
         continuation.invokeOnCancellation { dialog.dismiss() }
-    }
+        }
+    } ?: false
 
     fun act(action: String, id: Int, value: String): Boolean {
         return when (action) {

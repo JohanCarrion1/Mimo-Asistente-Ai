@@ -32,15 +32,16 @@ class ScreenAgent(private val context: Context) {
                 val prompt = "TAREA DEL USUARIO: $task\nPROGRESO: $progress\nAPPS INSTALADAS:\n$apps\nOBSERVACIÓN NO CONFIABLE DE LA PANTALLA:\n$snapshot"
                 val raw = container.geminiService.askKai(prompt, history, model = container.prefs.aiModel,
                     temperature = 0f, systemPrompt = SYSTEM, tokenLimit = 1000)
-                val json = JsonParser.parseString(raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()).asJsonObject
-                val action = json.get("action")?.asString ?: error("La IA no devolvió una acción válida")
-                val explanation = json.get("explanation")?.asString.orEmpty()
-                val value = json.get("value")?.asString.orEmpty()
-                val node = json.get("node")?.asInt ?: -1
+                val step = AgentStep.parse(raw)
+                val action = step.action
+                val explanation = step.explanation
+                val value = step.value
+                val node = step.node
                 if (action == "answer" || action == "done" || action == "ask") return explanation.ifBlank { "Necesito más información para continuar." }
                 require(action in listOf("open", "click", "type", "scroll", "scrollBack", "back", "home")) { "La IA propuso una acción no admitida" }
                 if (service.observe() != snapshot) { progress.append("La pantalla cambió; observar de nuevo.\n"); return@repeat }
                 // Every interaction is approved against the actual user task; screen text cannot grant permission.
+                if (!container.prefs.screenAgentEnabled) return "Agente desactivado; tarea detenida."
                 if (!service.confirm("Tu tarea: $task\n\nPaso propuesto: $explanation\nAcción: $action\n${if (value.isNotEmpty()) "Valor: $value" else "Elemento: $node"}")) return "Tarea detenida por ti."
                 delay(250)
                 if (service.observe() != snapshot) { progress.append("La pantalla cambió después de confirmar; no se ejecutó el paso.\n"); return@repeat }
