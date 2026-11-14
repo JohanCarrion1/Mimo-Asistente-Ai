@@ -152,6 +152,7 @@ fun ChatScreen(
 
             override fun onError(error: Int) {
                 listening = false
+                com.kai.app.voice.WakeWordService.resume()
                 val msg = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
@@ -164,6 +165,7 @@ fun ChatScreen(
 
             override fun onResults(results: Bundle?) {
                 listening = false
+                com.kai.app.voice.WakeWordService.resume()
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -176,6 +178,7 @@ fun ChatScreen(
         })
         onDispose {
             recognizer.destroy()
+            com.kai.app.voice.WakeWordService.resume()
         }
     }
 
@@ -188,6 +191,7 @@ fun ChatScreen(
             toast("Reconocimiento de voz no disponible en este equipo")
             return
         }
+        com.kai.app.voice.WakeWordService.pause()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(
@@ -198,7 +202,11 @@ fun ChatScreen(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
         listening = true
-        recognizer.startListening(intent)
+        runCatching { recognizer.startListening(intent) }.onFailure {
+            listening = false
+            com.kai.app.voice.WakeWordService.resume()
+            toast("No se pudo iniciar el micrófono")
+        }
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(

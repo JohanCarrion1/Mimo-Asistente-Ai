@@ -141,6 +141,7 @@ class OverlayController(private val appContext: Context) {
     private fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
             appendKai("El reconocimiento de voz no está disponible en este dispositivo.")
+            com.kai.app.voice.WakeWordService.resume()
             return
         }
         if (ActivityCompat.checkSelfPermission(appContext, android.Manifest.permission.RECORD_AUDIO)
@@ -148,6 +149,7 @@ class OverlayController(private val appContext: Context) {
         ) {
             appendKai("Necesitas el permiso de micrófono. Ábrelo en Ajustes de Mimo.")
             NativeActions.openAppPermissions(appContext)
+            com.kai.app.voice.WakeWordService.resume()
             return
         }
         recognizer?.destroy()
