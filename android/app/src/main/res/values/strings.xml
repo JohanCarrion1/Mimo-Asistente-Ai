@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Mimo</string>
+    <string name="screen_agent_description">Mimo interpreta tus tareas y consulta el texto accesible de la pantalla con tu proveedor de IA. Solicita aprobación antes de cada interacción. Puedes desactivarlo en cualquier momento desde Accesibilidad.</string>
 </resources>
+

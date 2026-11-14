@@ -61,12 +61,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 repository.addMessage(targetId, ChatRole.USER, message)
                 try {
                     val history = repository.history(targetId).dropLast(1)
-                    val reply = geminiService.askKai(
-                        message = message,
-                        history = history,
-                        model = prefs.aiModel,
-                        temperature = prefs.aiTemperature,
-                    )
+                    val reply = container.screenAgent.respond(message, history)
                     repository.addMessage(targetId, ChatRole.KAI, reply)
                     speakReply(reply)
                     if (prefs.notificationsEnabled) notifications.notifyAiResponse(reply)

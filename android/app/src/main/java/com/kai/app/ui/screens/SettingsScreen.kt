@@ -191,6 +191,19 @@ fun SettingsScreen(
                 .padding(bottom = 32.dp),
         ) {
             AccountCard(prefs.lastUser ?: "prueba@kai.app")
+            com.kai.app.ui.components.AiConfiguration(prefs)
+            var agentEnabled by remember { mutableStateOf(prefs.screenAgentEnabled) }
+            SettingsCard {
+                Text("Control de pantalla con IA", modifier = Modifier.padding(16.dp))
+                Text("Al activarlo, el texto accesible de la pantalla y la lista de apps se enviarán al proveedor configurado para interpretar tus tareas. Cada interacción requiere tu aprobación. Android puede impedir el acceso a pantallas protegidas.", modifier = Modifier.padding(16.dp))
+                SettingsToggleItem("Usar agente de pantalla", agentEnabled) {
+                    agentEnabled = it
+                    prefs.screenAgentEnabled = it
+                }
+                SettingsItem("Habilitar o desactivar accesibilidad de Mimo", onClick = {
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                })
+            }
 
             SettingsCard {
                 SettingsToggleItem("Tema oscuro", darkTheme) {

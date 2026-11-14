@@ -78,6 +78,10 @@ class OverlayController(private val appContext: Context) {
     private suspend fun run(text: String) {
         _isThinking.value = true
         try {
+            if (prefs.screenAgentEnabled) {
+                appendKai(appContext.kaiContainer.screenAgent.respond(text))
+                return
+            }
             when (val result = DeviceCommands.handle(text, appContext)) {
                 is CommandResult.Reply -> appendKai(result.text)
                 CommandResult.Screenshot -> appendKai("Tomando captura de pantalla…")

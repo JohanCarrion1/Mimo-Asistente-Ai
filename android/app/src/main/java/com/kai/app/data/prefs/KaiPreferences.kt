@@ -82,6 +82,18 @@ class KaiPreferences(context: Context) {
         set(value) = prefs.edit { putString(KEY_AI_MODEL, value) }
 
     /** Mirrors the web app's default temperature (0.8). */
+    var providerModel: String
+        get() = prefs.getString("model:$aiProvider", null).orEmpty()
+        set(value) = prefs.edit { putString("model:$aiProvider", value.trim()) }
+
+    var providerEndpoint: String
+        get() = prefs.getString("endpoint:$aiProvider", null).orEmpty()
+        set(value) = prefs.edit { putString("endpoint:$aiProvider", value.trim()) }
+
+    var screenAgentEnabled: Boolean
+        get() = prefs.getBoolean("screen_agent_enabled", false)
+        set(value) = prefs.edit { putBoolean("screen_agent_enabled", value) }
+
     var aiTemperature: Float
         get() = prefs.getFloat(KEY_AI_TEMPERATURE, DEFAULT_TEMPERATURE)
         set(value) = prefs.edit { putFloat(KEY_AI_TEMPERATURE, value.coerceIn(0f, 2f)) }

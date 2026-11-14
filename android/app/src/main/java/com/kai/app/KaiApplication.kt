@@ -49,6 +49,7 @@ class KaiApplication : Application() {
 
 /** Simple service locator replacing the web app's module-level singletons. */
 class KaiContainer(application: Application) {
+    val screenAgent = com.kai.app.agent.ScreenAgent(application)
     val prefs: KaiPreferences = KaiPreferences(application)
     val themeController: ThemeController = ThemeController(prefs)
     val authRepository: AuthRepository = AuthRepository()
@@ -62,3 +63,4 @@ class KaiContainer(application: Application) {
 
 val Context.kaiContainer: KaiContainer
     get() = (applicationContext as KaiApplication).container
+
