@@ -559,7 +559,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     val version = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "1.0"
+        }.getOrNull() ?: com.kai.app.BuildConfig.VERSION_NAME
     }
     AlertDialog(
         onDismissRequest = { onDismiss() },

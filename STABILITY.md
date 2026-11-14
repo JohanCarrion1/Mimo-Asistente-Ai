@@ -17,10 +17,10 @@ Con JDK 17, Gradle 8.9 y Android SDK 35:
 
 ```sh
 cd android
-gradle assembleDebug testDebugUnitTest
+gradle assembleDebug testDebugUnitTest -PallowEphemeralDebugSigning=true
 ```
 
-GitHub Actions ejecuta estas comprobaciones en pull requests a `main`. Los APK siguen disponibles como artefactos `Mimo-debug`.
+GitHub Actions ejecuta estas comprobaciones en pull requests a `main`. Los APK instalables se publican únicamente con una clave permanente configurada, como artefactos `Mimo-VERSION`. Ver `UPDATES.md`; una compilación de validación sin esa clave no publica un APK.
 
 ## Firebase en los APK de GitHub Actions
 

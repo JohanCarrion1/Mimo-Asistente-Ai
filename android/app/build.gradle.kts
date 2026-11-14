@@ -16,6 +16,27 @@ val localProperties = Properties().apply {
 
 fun localProp(key: String): String = localProperties.getProperty(key, "")
 
+val versionProperties = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val appVersionName = providers.gradleProperty("mimoVersionName")
+    .orElse(providers.environmentVariable("MIMO_VERSION_NAME"))
+    .getOrElse(versionProperties.getProperty("versionName"))
+val appVersionCode = providers.gradleProperty("mimoVersionCode")
+    .orElse(providers.environmentVariable("MIMO_VERSION_CODE"))
+    .getOrElse(versionProperties.getProperty("versionCode")).toInt()
+require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(appVersionName)) { "Versión inválida: usa major.minor.patch" }
+require(appVersionCode in 1..2100000000) { "versionCode fuera del rango Android" }
+
+val signingPath = providers.environmentVariable("MIMO_SIGNING_STORE_FILE").orNull
+val signingPassword = providers.environmentVariable("MIMO_SIGNING_STORE_PASSWORD").orNull
+val signingAlias = providers.environmentVariable("MIMO_SIGNING_KEY_ALIAS").orNull
+val signingKeyPassword = providers.environmentVariable("MIMO_SIGNING_KEY_PASSWORD").orNull
+val signingValues = listOf(signingPath, signingPassword, signingAlias, signingKeyPassword)
+require(signingValues.all { it == null } || signingValues.all { !it.isNullOrBlank() }) {
+    "Configuración de firma incompleta"
+}
+
 android {
     namespace = "com.kai.app"
     compileSdk = 35
@@ -24,8 +45,8 @@ android {
         applicationId = "com.kai.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("String", "FIREBASE_API_KEY", "\"${localProp("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"${localProp("FIREBASE_AUTH_DOMAIN")}\"")
@@ -37,6 +58,15 @@ android {
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProp("GEMINI_API_KEY")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${localProp("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProp("SUPABASE_ANON_KEY")}\"")
+    }
+
+    if (signingPath != null) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(signingPath)
+            storePassword = signingPassword
+            keyAlias = signingAlias
+            keyPassword = signingKeyPassword
+        }
     }
 
     buildTypes {
@@ -120,4 +150,14 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+
+// Never silently replace the signing identity with an automatically generated key.
+tasks.matching { it.name == "validateSigningDebug" }.configureEach {
+    doFirst {
+        check(signingPath != null || providers.gradleProperty("allowEphemeralDebugSigning").orNull == "true") {
+            "Falta la clave permanente de Mimo. Configura MIMO_SIGNING_*; para pruebas locales aisladas usa -PallowEphemeralDebugSigning=true."
+        }
+    }
 }

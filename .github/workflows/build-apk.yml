@@ -43,11 +43,18 @@ jobs:
           npm run typecheck 2>&1 | tee web-output.txt
           npm run build 2>&1 | tee -a web-output.txt
 
-      - name: Cachear keystore debug (firma constante entre builds)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: mimo-android-debug-keystore-v1
+      - name: Calcular versión incremental
+        run: node scripts/android-version.ts
+
+      - name: Preparar firma permanente (sin caché)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: node scripts/prepare-signing.ts
 
       - name: Compilar APK debug
         env:
@@ -76,11 +83,34 @@ jobs:
           PYCONFIG
           gradle assembleDebug testDebugUnitTest --console=plain 2>&1 | tee ../gradle-output.txt
 
-      - name: Subir APK (Mimo-debug)
+      - name: Verificar paquete, versión y firma del APK
+        env:
+          MIMO_PUBLISHABLE: ${{ steps.signing.outputs.publishable }}
+        run: node scripts/verify-apk.ts
+
+      - name: Subir APK actualizable
+        if: steps.signing.outputs.publishable == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Mimo-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Mimo-${{ env.MIMO_VERSION_NAME }}
+          path: dist-android/
+          if-no-files-found: error
+
+      - name: Informar resultado
+        env:
+          PUBLISHABLE: ${{ steps.signing.outputs.publishable }}
+        run: |
+          if [ "$PUBLISHABLE" = "true" ]; then
+            echo "### Mimo $MIMO_VERSION_NAME ($MIMO_VERSION_CODE)" >> "$GITHUB_STEP_SUMMARY"
+            echo "APK verificado y firmado con la identidad permanente configurada." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Validación correcta; actualización pendiente de la clave original" >> "$GITHUB_STEP_SUMMARY"
+            echo "No se publica ningún APK porque no está configurada la clave permanente. La clave temporal de prueba no sirve para actualizar una instalación anterior." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Eliminar clave del runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mimo-signing.keystore"
 
       - name: Reportar error en un issue
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'

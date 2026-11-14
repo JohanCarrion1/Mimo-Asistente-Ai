@@ -14,3 +14,9 @@ android/.idea/
 android/captures/
 *.iml
 .kotlin/
+
+
+# Signing identities must never enter Git or distributable artifacts.
+*.keystore
+*.jks
+dist-android/
