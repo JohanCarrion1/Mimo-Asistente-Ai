@@ -54,6 +54,7 @@ object AiErrors {
     }
 
     fun describe(error: Throwable): String = when (error) {
+        is ProviderMismatchException -> "Esta clave parece ser de ${GeminiService.PROVIDERS.getValue(error.expected).label}. Selecciona ese proveedor en Ajustes antes de probarla. No se envió la clave."
         is AiHttpException -> when (error.status) {
             401 -> "${error.provider} rechazó la autenticación (401). Revisa la clave de ese proveedor en Ajustes."
             403 -> "${error.provider} denegó el acceso (403). Revisa permisos de la clave, región y acceso al modelo."

@@ -135,3 +135,19 @@ citadas, condicionales o con varias acciones no ejecutan el atajo local y
 continúan por la IA. Esto no es comprensión general sin conexión. Los errores
 técnicos antiguos de proveedores se presentan con un mensaje legible en el
 chat, sin modificar el historial guardado.
+
+## Selección visible y protección del proveedor
+
+El selector oculto se sustituye por botones visibles de proveedor, incluido
+NVIDIA. Se muestra el proveedor activo, el modelo y el host/ruta de destino,
+sin mostrar la clave. Si un prefijo conocido corresponde a otro proveedor,
+Mimo bloquea la solicitud antes de hacer red y ofrece cambiar al proveedor
+sugerido con esa clave. La detección del prefijo no valida la clave y no se
+prueban claves automáticamente en varios servicios.
+
+«Otra API» permite seleccionar un formato compatible con OpenAI Chat
+Completions, Gemini GenerateContent o Anthropic Messages. Esto no implica
+compatibilidad automática con protocolos arbitrarios, OAuth propietario ni
+APIs que no usen alguno de esos formatos. Los endpoints personalizados se
+configuran expresamente. Los perfiles de modelo/endpoint/clave permanecen
+separados por proveedor.

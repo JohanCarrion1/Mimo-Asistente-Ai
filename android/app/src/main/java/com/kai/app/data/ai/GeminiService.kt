@@ -25,9 +25,9 @@ import java.util.concurrent.TimeUnit
  * Kotlin port of src/ai.ts::askKai. Uses the same Gemini model, system prompt
  * and generation config so behaviour is identical to the web app.
  */
-class GeminiService(private val prefs: KaiPreferences) {
+class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpClient? = null) {
 
-    private val client = OkHttpClient.Builder()
+    private val client = overrideClient ?: OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(60, TimeUnit.SECONDS)
@@ -53,9 +53,14 @@ class GeminiService(private val prefs: KaiPreferences) {
             })
             require(apiKey.none { it.isWhitespace() || it.code < 33 || it.code > 126 }) { "La clave contiene caracteres no válidos; copia solo la clave" }
             if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: configúrala en Ajustes")
-            if (prefs.aiProvider != PROVIDER_GEMINI) {
+            val protocol = prefs.aiProtocol
+            val info = PROVIDERS.getValue(prefs.aiProvider)
+            val target = prefs.providerEndpoint.ifBlank { info.endpoint }
+            AiProviderRouting.validate(prefs.aiProvider, apiKey, target, protocol)
+            if (protocol != PROVIDER_GEMINI) {
                 return@withContext askOpenAiCompatible(prefs.aiProvider, apiKey, message, history, temperature, systemPrompt, tokenLimit)
             }
+            if (prefs.aiProvider == "custom") require(prefs.providerModel.isNotBlank() && prefs.providerEndpoint.isNotBlank()) { "Configura modelo y endpoint para la API personalizada" }
             val selectedModel = prefs.providerModel.ifBlank { model.ifBlank { MODEL } }.removePrefix("models/")
             val endpoint = AiEndpoint.normalize("gemini", prefs.providerEndpoint, selectedModel).ifBlank { "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent" }
             requireSecureEndpoint(endpoint)
@@ -140,17 +145,17 @@ class GeminiService(private val prefs: KaiPreferences) {
             addProperty("temperature", temperature.coerceIn(0f, 2f).toDouble())
             addProperty("max_tokens", tokenLimit)
         }
-        if (provider == "anthropic") {
+        if (prefs.aiProtocol == "anthropic") {
             messages.remove(0)
             body.addProperty("system", systemPrompt)
         }
-        val endpoint = AiEndpoint.normalize(provider, prefs.providerEndpoint, prefs.providerModel.ifBlank { info.model }).ifBlank { info.endpoint }
+        val endpoint = AiEndpoint.normalize(prefs.aiProtocol, prefs.providerEndpoint, prefs.providerModel.ifBlank { info.model }).ifBlank { info.endpoint }
         requireSecureEndpoint(endpoint)
         val request = Request.Builder()
             .url(endpoint)
             .addHeader("Content-Type", "application/json")
             .apply {
-                if (provider == "anthropic") {
+                if (prefs.aiProtocol == "anthropic") {
                     addHeader("x-api-key", apiKey)
                     addHeader("anthropic-version", "2023-06-01")
                 } else addHeader("Authorization", "Bearer $apiKey")
@@ -163,7 +168,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             if (!response.isSuccessful) {
                 throw AiHttpException(info.label, response.code)
             }
-            if (provider == "anthropic") {
+            if (prefs.aiProtocol == "anthropic") {
                 JsonParser.parseString(raw).asJsonObject.getAsJsonArray("content")
                     ?.filter { it.asJsonObject.get("type")?.asString == "text" }
                     ?.joinToString("\n") { it.asJsonObject.get("text").asString }.orEmpty()
@@ -230,7 +235,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             "anthropic" to ProviderInfo("Anthropic", "https://api.anthropic.com/v1/messages", "claude-sonnet-4-5"),
             "nvidia" to ProviderInfo("NVIDIA", "https://integrate.api.nvidia.com/v1/chat/completions", "meta/llama-3.3-70b-instruct"),
             "openai" to ProviderInfo("OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4.1-mini"),
-            "custom" to ProviderInfo("Personalizado (compatible con OpenAI)", "", ""),
+            "custom" to ProviderInfo("Otra API", "", ""),
             "mistral" to ProviderInfo(
                 "Mistral",
                 "https://api.mistral.ai/v1/chat/completions",

@@ -82,6 +82,12 @@ class KaiPreferences(context: Context) {
         set(value) = prefs.edit { putString(KEY_AI_MODEL, value) }
 
     /** Mirrors the web app's default temperature (0.8). */
+    var aiProtocol: String
+        get() = if (aiProvider == "custom") prefs.getString("protocol:custom", "openai")
+            ?.takeIf { it in setOf("openai", "gemini", "anthropic") } ?: "openai"
+            else when (aiProvider) { "gemini" -> "gemini"; "anthropic" -> "anthropic"; else -> "openai" }
+        set(value) { if (aiProvider == "custom" && value in setOf("openai", "gemini", "anthropic")) prefs.edit { putString("protocol:custom", value) } }
+
     var providerModel: String
         get() = prefs.getString("model:$aiProvider", null).orEmpty()
         set(value) = prefs.edit { putString("model:$aiProvider", value.trim()) }

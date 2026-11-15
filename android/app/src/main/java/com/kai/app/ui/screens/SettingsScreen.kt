@@ -221,7 +221,7 @@ fun SettingsScreen(
             var agentEnabled by remember { mutableStateOf(prefs.screenAgentEnabled) }
             SettingsCard {
                 Text("Control de pantalla con IA", modifier = Modifier.padding(16.dp))
-                Text("Al activarlo, el texto accesible de la pantalla y la lista de apps se enviarán al proveedor configurado para interpretar tus tareas. Cada interacción requiere tu aprobación. Android puede impedir el acceso a pantallas protegidas.", modifier = Modifier.padding(16.dp))
+                Text("Al activarlo, el texto accesible de la pantalla y la lista de apps se enviarán al proveedor configurado para interpretar tus tareas. La navegación normal continúa sin interrupciones; las acciones sensibles o inciertas piden confirmación. Android puede impedir el acceso a pantallas protegidas.", modifier = Modifier.padding(16.dp))
                 SettingsToggleItem("Usar agente de pantalla", agentEnabled) {
                     agentEnabled = it
                     prefs.screenAgentEnabled = it
