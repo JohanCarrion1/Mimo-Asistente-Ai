@@ -121,3 +121,17 @@ Los modelos predeterminados retirados se sustituyen por gemini-flash-latest y
 openrouter/free. El modelo explícito del usuario no se cambia automáticamente.
 Los endpoints base /v1 se completan con la ruta de generación adecuada. Para
 proveedores compatibles personalizados se requiere modelo y endpoint.
+
+## Linterna sin dependencia del proveedor
+
+Las peticiones claras e inmediatas de encender/apagar la linterna se enrutan
+localmente antes de consultar la IA, sin exigir una frase exacta, clave de API
+ni accesibilidad. Se siguen necesitando una cámara con flash y los permisos de
+Android para usarla. El control espera el aviso de estado de CameraManager
+antes de afirmar que la linterna cambió.
+
+El reconocedor local es deliberadamente acotado: frases negativas, explicativas,
+citadas, condicionales o con varias acciones no ejecutan el atajo local y
+continúan por la IA. Esto no es comprensión general sin conexión. Los errores
+técnicos antiguos de proveedores se presentan con un mensaje legible en el
+chat, sin modificar el historial guardado.

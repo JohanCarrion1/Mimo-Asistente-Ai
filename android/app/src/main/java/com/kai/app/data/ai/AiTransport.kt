@@ -47,6 +47,12 @@ class AiTransport(
 class AiHttpException(val provider: String, val status: Int) : IOException("$provider HTTP $status")
 
 object AiErrors {
+    fun chatText(text: String): String {
+        val match = Regex("^Hubo un error:\\s*(Gemini|OpenRouter|Anthropic|NVIDIA|OpenAI|Mistral)\\s+(\\d{3})\\b", RegexOption.IGNORE_CASE).find(text)
+            ?: return text
+        return describe(AiHttpException(match.groupValues[1], match.groupValues[2].toInt()))
+    }
+
     fun describe(error: Throwable): String = when (error) {
         is AiHttpException -> when (error.status) {
             401 -> "${error.provider} rechazó la autenticación (401). Revisa la clave de ese proveedor en Ajustes."

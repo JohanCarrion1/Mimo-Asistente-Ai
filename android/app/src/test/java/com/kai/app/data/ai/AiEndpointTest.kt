@@ -21,4 +21,11 @@ class AiEndpointTest {
             catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun legacyErrorsAreRenderedWithoutRawJsonOrCredentials() {
+        val text = AiErrors.chatText("Hubo un error: Gemini 503: {\"error\":{\"code\":503,\"message\":\"private-data\"}}")
+        assertTrue(text.contains("503"))
+        assertFalse(text.contains("private-data"))
+        assertFalse(text.contains("{"))
+        assertEquals("Una respuesta normal", AiErrors.chatText("Una respuesta normal"))
+    }
 }

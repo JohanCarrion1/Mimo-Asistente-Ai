@@ -524,7 +524,7 @@ private fun ChatBubble(turn: ChatTurn) {
             modifier = Modifier.widthIn(max = 340.dp),
         ) {
             Text(
-                text = turn.text,
+                text = if (isUser) turn.text else com.kai.app.data.ai.AiErrors.chatText(turn.text),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

@@ -16,6 +16,9 @@ class ScreenAgent(private val context: Context) {
         val container = context.kaiContainer
         if (!lock.tryLock()) return "Ya estoy realizando una tarea. Detén o termina esa tarea antes de iniciar otra."
         try {
+            LocalDeviceIntent.parse(task)?.let { local ->
+                NativeDeviceTools.run(context, local)?.let { return it }
+            }
             val service = ScreenAccessService.active
             if (!container.prefs.screenAgentEnabled || service == null) {
                 val raw = container.geminiService.askKai(task, history,
