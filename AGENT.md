@@ -104,3 +104,20 @@ la interpretación sigue realizándola el modelo. La linterna utiliza la API de
 cámara y espera la confirmación del estado; si falta el permiso real de cámara,
 se informa en vez de repetir una confirmación interna de Mimo. La clave de IA
 se configura y se corrige desde Ajustes, sin volver al inicio de sesión.
+
+## Comprobar API y errores temporales
+
+«Guardar» conserva la configuración; «Probar conexión» la guarda y realiza una
+solicitud breve al modelo seleccionado. Solo indica conexión correcta si el
+proveedor responde con texto utilizable. La prueba puede consumir cuota.
+
+Los errores HTTP 502/503/504/529 se reintentan hasta dos veces, con espera y
+respeto a Retry-After. Si el proveedor pide esperar más de diez segundos, se
+informa sin insistir anticipadamente. Los fallos 401/403 y la cuota 429 no se
+reintentan automáticamente. Un 503 se muestra como indisponibilidad temporal,
+no como clave inválida; no permite concluir si una clave es válida o no.
+
+Los modelos predeterminados retirados se sustituyen por gemini-flash-latest y
+openrouter/free. El modelo explícito del usuario no se cambia automáticamente.
+Los endpoints base /v1 se completan con la ruta de generación adecuada. Para
+proveedores compatibles personalizados se requiere modelo y endpoint.

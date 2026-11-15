@@ -108,20 +108,7 @@ class OverlayController(private val appContext: Context) {
         }
     }
 
-    private fun friendlyError(e: Exception): String {
-        val d = e.message.orEmpty()
-        return when {
-            d.contains("Falta GEMINI_API_KEY") -> "Falta la clave de Gemini en android/local.properties."
-            d.contains("API key", ignoreCase = true) -> "La clave de Gemini no es válida."
-            d.contains("quota", ignoreCase = true) || d.contains("429") ->
-                "Mimo está muy ocupado. Espera un momento e inténtalo de nuevo."
-            d.contains("404") -> "El modelo de IA ya no está disponible."
-            e is java.net.UnknownHostException || e is java.net.ConnectException ->
-                "Hubo un error: revisa tu conexión a internet."
-            e is java.net.SocketTimeoutException -> "Mimo tardó demasiado en responder. Intenta de nuevo."
-            else -> "Hubo un error. Intenta de nuevo."
-        }
-    }
+    private fun friendlyError(e: Exception): String = com.kai.app.data.ai.AiErrors.describe(e)
 
     private fun appendKai(text: String) {
         _messages.value = _messages.value + BubbleMsg(fromUser = false, text)

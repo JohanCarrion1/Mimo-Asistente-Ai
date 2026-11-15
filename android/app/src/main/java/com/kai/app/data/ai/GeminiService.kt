@@ -35,6 +35,8 @@ class GeminiService(private val prefs: KaiPreferences) {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    private val transport = AiTransport(client)
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun askKai(
@@ -46,15 +48,16 @@ class GeminiService(private val prefs: KaiPreferences) {
         tokenLimit: Int = 400,
     ): String =
         withContext(Dispatchers.IO) {
-            val apiKey = prefs.geminiApiKey.ifBlank {
+            val apiKey = AiEndpoint.key(prefs.geminiApiKey.ifBlank {
                 if (prefs.aiProvider == PROVIDER_GEMINI) BuildConfig.GEMINI_API_KEY else ""
-            }
-            if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: pégala en el inicio de sesión")
+            })
+            require(apiKey.none { it.isWhitespace() || it.code < 33 || it.code > 126 }) { "La clave contiene caracteres no válidos; copia solo la clave" }
+            if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: configúrala en Ajustes")
             if (prefs.aiProvider != PROVIDER_GEMINI) {
                 return@withContext askOpenAiCompatible(prefs.aiProvider, apiKey, message, history, temperature, systemPrompt, tokenLimit)
             }
-            val selectedModel = prefs.providerModel.ifBlank { model.ifBlank { MODEL } }
-            val endpoint = prefs.providerEndpoint.ifBlank { "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent" }
+            val selectedModel = prefs.providerModel.ifBlank { model.ifBlank { MODEL } }.removePrefix("models/")
+            val endpoint = AiEndpoint.normalize("gemini", prefs.providerEndpoint, selectedModel).ifBlank { "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent" }
             requireSecureEndpoint(endpoint)
 
             val contents = JsonArray().apply {
@@ -96,25 +99,13 @@ class GeminiService(private val prefs: KaiPreferences) {
             execute(request).use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    throw RuntimeException("Gemini ${response.code}: $raw")
+                    throw AiHttpException("Gemini", response.code)
                 }
                 extractText(raw)
             }
         }
 
-    private suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { _, value, _ -> value.close() }
-            }
-        })
-    }
+    private suspend fun execute(request: Request): Response = transport.execute(request)
 
     /** OpenRouter y Mistral usan la API de chat al estilo OpenAI. */
     private suspend fun askOpenAiCompatible(
@@ -153,7 +144,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             messages.remove(0)
             body.addProperty("system", systemPrompt)
         }
-        val endpoint = prefs.providerEndpoint.ifBlank { info.endpoint }
+        val endpoint = AiEndpoint.normalize(provider, prefs.providerEndpoint, prefs.providerModel.ifBlank { info.model }).ifBlank { info.endpoint }
         requireSecureEndpoint(endpoint)
         val request = Request.Builder()
             .url(endpoint)
@@ -170,7 +161,7 @@ class GeminiService(private val prefs: KaiPreferences) {
         return execute(request).use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw RuntimeException("${info.label} ${response.code}: $raw")
+                throw AiHttpException(info.label, response.code)
             }
             if (provider == "anthropic") {
                 JsonParser.parseString(raw).asJsonObject.getAsJsonArray("content")
@@ -195,7 +186,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             ?.getAsJsonObject("message")
             ?.get("content")?.asString
         content?.trim()
-    }.getOrNull().orEmpty().ifBlank { "No te entendí, ¿puedes repetirlo?" }
+    }.getOrNull().orEmpty().ifBlank { error("El modelo no devolvió texto; puede haber agotado su límite o bloqueado la respuesta") }
 
     private fun ChatTurn.toJson(): JsonObject = JsonObject().apply {
         addProperty("role", if (role == ChatRole.KAI) "model" else "user")
@@ -209,16 +200,14 @@ class GeminiService(private val prefs: KaiPreferences) {
         val candidates = JsonParser.parseString(raw).asJsonObject.getAsJsonArray("candidates")
         val first = candidates?.firstOrNull()?.asJsonObject ?: return@runCatching null
         val parts = first.getAsJsonObject("content")?.getAsJsonArray("parts")
-        parts?.firstOrNull()?.asJsonObject?.get("text")?.asString?.trim()
-    }.getOrNull().orEmpty().ifBlank { "No te entendí, ¿puedes repetirlo?" }
+        parts?.filter { it.asJsonObject.get("thought")?.asBoolean != true }
+            ?.mapNotNull { it.asJsonObject.get("text")?.takeUnless { value -> value.isJsonNull }?.asString }
+            ?.joinToString("\n")?.trim()
+    }.getOrNull().orEmpty().ifBlank { error("El modelo no devolvió texto; puede haber agotado su límite o bloqueado la respuesta") }
 
     companion object {
-        /**
-         * Default model, matching the models available for this API key.
-         * `gemini-2.0-flash` and other older models were retired, so this uses a
-         * current, working generation (verified against the API).
-         */
-        const val MODEL = "gemini-3.5-flash"
+        /** Stable Gemini alias; access is checked using the user's own account. */
+        const val MODEL = "gemini-flash-latest"
         const val DEFAULT_TEMPERATURE = 0.8f
 
         const val PROVIDER_GEMINI = "gemini"
@@ -236,7 +225,7 @@ class GeminiService(private val prefs: KaiPreferences) {
             "openrouter" to ProviderInfo(
                 "OpenRouter",
                 "https://openrouter.ai/api/v1/chat/completions",
-                "qwen/qwen3.8-27b:free",
+                "openrouter/free",
             ),
             "anthropic" to ProviderInfo("Anthropic", "https://api.anthropic.com/v1/messages", "claude-sonnet-4-5"),
             "nvidia" to ProviderInfo("NVIDIA", "https://integrate.api.nvidia.com/v1/chat/completions", "meta/llama-3.3-70b-instruct"),
@@ -251,9 +240,6 @@ class GeminiService(private val prefs: KaiPreferences) {
 
         /** Models offered in the AI settings screen (verify before editing). */
         val AVAILABLE_MODELS = listOf(
-            "gemini-3.5-flash",
-            "gemini-3.6-flash",
-            "gemini-3.8-flash",
             "gemini-flash-latest",
             "gemini-pro-latest",
         )

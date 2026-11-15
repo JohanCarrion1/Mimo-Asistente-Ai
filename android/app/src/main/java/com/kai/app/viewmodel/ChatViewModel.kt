@@ -107,24 +107,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Human-readable message for the chat bubble, matching the reported issue. */
-    private fun errorMessage(e: Exception): String {
-        val detail = e.message ?: ""
-        return when {
-            e is java.net.UnknownHostException || e is java.net.ConnectException ->
-                "Hubo un error: revisa tu conexión a internet."
-            e is java.net.SocketTimeoutException ->
-                "Mimo tardó demasiado en responder. Intenta de nuevo."
-            detail.contains("Falta la API key", ignoreCase = true) ->
-                "Configura la clave de tu proveedor en Ajustes → Proveedor de inteligencia artificial."
-            detail.contains("API key", ignoreCase = true) ->
-                "El proveedor rechazó la clave. Revísala en Ajustes → Proveedor de inteligencia artificial."
-            detail.contains("quota", ignoreCase = true) || detail.contains("429") ->
-                "Mimo está muy ocupado (límite de uso). Espera un momento e inténtalo de nuevo."
-            detail.contains("404") ->
-                "Error: el modelo de IA ya no está disponible. Cámbialo en Ajustes."
-            else -> "Hubo un error: ${detail.take(120)}"
-        }
-    }
+    private fun errorMessage(e: Exception): String = com.kai.app.data.ai.AiErrors.describe(e)
 
     fun newConversation() {
         viewModelScope.launch {
