@@ -69,22 +69,39 @@ class ScreenAccessService : AccessibilityService() {
 
     suspend fun confirm(description: String): Boolean = withTimeoutOrNull(60_000) {
         suspendCancellableCoroutine<Boolean> { continuation ->
-        val dialog = AlertDialog.Builder(this@ScreenAccessService)
-            .setTitle("Mimo solicita tu confirmación")
+        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this@ScreenAccessService, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("Confirmar acción")
             .setMessage(description.take(1200))
-            .setPositiveButton("Permitir este paso") { _, _ -> if (continuation.isActive) continuation.resume(true) { _, _, _ -> } }
-            .setNegativeButton("Detener tarea") { _, _ -> if (continuation.isActive) continuation.resume(false) { _, _, _ -> } }
+            .setPositiveButton("Continuar") { _, _ -> if (continuation.isActive) continuation.resume(true) { _, _, _ -> } }
+            .setNegativeButton("Cancelar tarea") { _, _ -> if (continuation.isActive) continuation.resume(false) { _, _, _ -> } }
             .setOnCancelListener { if (continuation.isActive) continuation.resume(false) { _, _, _ -> } }
             .create()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         dialog.show()
+        val density = resources.displayMetrics.density
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.rgb(30, 32, 36))
+            cornerRadius = 24 * density
+        })
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(android.graphics.Color.rgb(96, 165, 250))
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(android.graphics.Color.LTGRAY)
         continuation.invokeOnCancellation { dialog.dismiss() }
         }
     } ?: false
 
+    fun currentPackage(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
+
+    fun targetText(id: Int): String {
+        val node = nodes.getOrNull(id) ?: return ""
+        return listOfNotNull(node.text, node.contentDescription, node.hintText).joinToString(" · ").take(300)
+    }
+
     fun describeTarget(id: Int): String {
-        val node = nodes.getOrNull(id)
-        return "App: ${rootInActiveWindow?.packageName}\nElemento real: ${node?.text ?: node?.contentDescription ?: node?.className ?: "navegación del sistema"}"
+        val pkg = currentPackage()
+        val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault("la app actual")
+        val target = targetText(id)
+        return "En $label" + if (target.isNotBlank()) "\nElemento: $target" else ""
     }
 
     fun act(action: String, id: Int, value: String): Boolean {

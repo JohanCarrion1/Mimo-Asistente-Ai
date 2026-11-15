@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -108,6 +110,8 @@ fun ChatScreen(
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val container = context.kaiContainer
     val chatViewModel: ChatViewModel = viewModel()
     val messages by chatViewModel.messages.collectAsStateWithLifecycle()
@@ -132,6 +136,8 @@ fun ChatScreen(
 
     fun send(text: String) {
         if (text.isBlank() || isThinking) return
+        keyboard?.hide()
+        focusManager.clearFocus()
         chatViewModel.ask(text.trim())
         input = ""
     }

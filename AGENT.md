@@ -85,3 +85,22 @@ preferencia, no una garantía, en este modo. La notificación y el estado distin
 voz local de motor del sistema. Con un motor local disponible se sigue usando
 la API de reconocimiento local. Sin ninguno de los dos motores no se activa
 la escucha. La opción de activación se llama ahora «Activar al decir Mimo».
+
+## Confirmaciones y herramientas directas
+
+Los permisos de Android no se vuelven a pedir para cada paso. Abrir apps,
+navegar y desplazar no muestran diálogos de aprobación. Los clics y borradores
+clasificados como rutinarios continúan automáticamente, salvo que la etiqueta
+real del elemento indique una acción sensible o se esté modificando un permiso
+del sistema. Las acciones sensibles, de clasificación desconocida o sobre
+objetivos sin etiqueta conservan una confirmación breve con la app y el
+contenido relevante. No aparecen nombres de paquetes, clases ni códigos de
+operaciones en ese cuadro. Esta sección sustituye la política inicial de
+aprobar todas las interacciones descrita anteriormente.
+
+La IA puede elegir herramientas directas de hora y linterna sin navegar por
+Ajustes ni necesitar accesibilidad. No son frases predeterminadas de usuario:
+la interpretación sigue realizándola el modelo. La linterna utiliza la API de
+cámara y espera la confirmación del estado; si falta el permiso real de cámara,
+se informa en vez de repetir una confirmación interna de Mimo. La clave de IA
+se configura y se corrige desde Ajustes, sin volver al inicio de sesión.
