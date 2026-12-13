@@ -1,67 +1,32 @@
 /// <reference types="vite/client" />
 
-export type AiProvider = 'gemini' | 'openrouter' | 'mistral';
+export type AiProvider = 'gemini' | 'openrouter' | 'mistral' | 'openai' | 'nvidia' | 'anthropic' | 'custom';
+export type AiProtocol = 'openai' | 'gemini' | 'anthropic';
+export type ChatTurn = { role: 'user' | 'kai'; text: string };
+export type AiProfile = { provider: AiProvider; key: string; protocol: AiProtocol; endpoint: string; model: string };
+type ProviderInfo = Omit<AiProfile, 'provider' | 'key'> & { label: string };
 
-export interface AiProviderInfo {
-  label: string;
-  keyUrl: string;
-  endpoint: string;
-  model: string;
-}
-
-const PROVIDERS: Record<AiProvider, AiProviderInfo> = {
-  gemini: {
-    label: 'Gemini',
-    keyUrl: 'aistudio.google.com',
-    endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
-    model: 'gemini-3.5-flash',
-  },
-  openrouter: {
-    label: 'OpenRouter',
-    keyUrl: 'openrouter.ai/keys',
-    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'qwen/qwen3.8-27b:free',
-  },
-  mistral: {
-    label: 'Mistral',
-    keyUrl: 'console.mistral.ai',
-    endpoint: 'https://api.mistral.ai/v1/chat/completions',
-    model: 'mistral-small-latest',
-  },
+export const PROVIDERS: Record<AiProvider, ProviderInfo> = {
+  gemini: { label: 'Gemini', protocol: 'gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-flash-latest' },
+  openrouter: { label: 'OpenRouter', protocol: 'openai', endpoint: 'https://openrouter.ai/api/v1', model: 'openrouter/free' },
+  mistral: { label: 'Mistral', protocol: 'openai', endpoint: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
+  openai: { label: 'OpenAI', protocol: 'openai', endpoint: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
+  nvidia: { label: 'NVIDIA', protocol: 'openai', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
+  anthropic: { label: 'Anthropic', protocol: 'anthropic', endpoint: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5' },
+  custom: { label: 'Otra API', protocol: 'openai', endpoint: '', model: '' },
 };
 
-const SYSTEM_PROMPT = `Eres Kai, un asistente inteligente, cálido y con personalidad propia.
-Reglas:
-- Responde siempre en el idioma del usuario.
-- Sé breve y natural (máx 2-3 frases), como si hablaras en voz alta.
-- Si no sabes algo, dilo con honestidad y ofrece una alternativa.
-- Puedes sugerir acciones (clima, recordatorios, agenda).`;
-
-export type ChatTurn = { role: 'user' | 'kai'; text: string };
-
+const SYSTEM = 'Eres Mimo, un asistente conversacional. Responde brevemente en el idioma del usuario. Si no conoces la respuesta, dilo.';
 export const GEMINI_API_KEY_STORAGE = 'kai_api_key';
 export const AI_PROVIDER_STORAGE = 'kai_ai_provider';
-
-export function isAiProvider(value: unknown): value is AiProvider {
-  return value === 'gemini' || value === 'openrouter' || value === 'mistral';
-}
+const VERIFIED = 'mimo_verified_ai';
 
 export function getProvider(): AiProvider {
   const saved = localStorage.getItem(AI_PROVIDER_STORAGE);
-  return isAiProvider(saved) ? saved : 'gemini';
-}
-
-export function saveAiProvider(provider: AiProvider) {
-  savedApiKey();
-  localStorage.setItem(AI_PROVIDER_STORAGE, provider);
-}
-
-export function providerInfo(provider: AiProvider): AiProviderInfo {
-  return PROVIDERS[provider];
+  return saved && Object.prototype.hasOwnProperty.call(PROVIDERS, saved) ? saved as AiProvider : 'gemini';
 }
 
 export function savedApiKey(provider: AiProvider = getProvider()): string {
-  // Migrate the old shared key to its selected provider before switching.
   const legacy = localStorage.getItem(GEMINI_API_KEY_STORAGE)?.trim();
   if (legacy) {
     localStorage.setItem(`${GEMINI_API_KEY_STORAGE}:${getProvider()}`, legacy);
@@ -70,9 +35,9 @@ export function savedApiKey(provider: AiProvider = getProvider()): string {
   return localStorage.getItem(`${GEMINI_API_KEY_STORAGE}:${provider}`)?.trim() || '';
 }
 
-function getApiKey(): string {
-  const provider = getProvider();
-  return savedApiKey(provider) || (provider === 'gemini' ? import.meta.env?.VITE_GEMINI_API_KEY || '' : '');
+export function saveAiProvider(provider: AiProvider) {
+  savedApiKey();
+  localStorage.setItem(AI_PROVIDER_STORAGE, provider);
 }
 
 export function saveGeminiApiKey(key: string) {
@@ -82,52 +47,115 @@ export function saveGeminiApiKey(key: string) {
   localStorage.removeItem(GEMINI_API_KEY_STORAGE);
 }
 
-export async function askKai(message: string, history: ChatTurn[] = [], signal?: AbortSignal): Promise<string> {
-  const provider = getProvider();
-  const info = PROVIDERS[provider];
-  const API_KEY = getApiKey();
-  if (!API_KEY) throw new Error('Falta la API key: pégala en el inicio de sesión.');
+export function readProfile(provider = getProvider()): AiProfile {
+  const defaults = PROVIDERS[provider];
+  let details: Partial<AiProfile> = {};
+  try { details = JSON.parse(localStorage.getItem(`mimo_ai:${provider}`) || '{}') || {}; } catch {}
+  return {
+    provider, key: savedApiKey(provider),
+    endpoint: typeof details.endpoint === 'string' ? details.endpoint : defaults.endpoint,
+    model: typeof details.model === 'string' ? details.model : defaults.model,
+    protocol: provider === 'custom' && (details.protocol === 'gemini' || details.protocol === 'anthropic') ? details.protocol : defaults.protocol,
+  };
+}
 
-  if (provider === 'gemini') {
-    return askGemini(API_KEY, message, history, signal);
+export function hasVerifiedProfile() {
+  return localStorage.getItem(VERIFIED) === getProvider() && Boolean(savedApiKey());
+}
+
+export function forgetProfile() {
+  localStorage.removeItem(VERIFIED);
+  saveGeminiApiKey('');
+}
+
+export function detectProvider(key: string): AiProvider | undefined {
+  if (key.startsWith('nvapi-')) return 'nvidia';
+  if (key.startsWith('sk-or-')) return 'openrouter';
+  if (key.startsWith('sk-ant-')) return 'anthropic';
+  if (key.startsWith('AIza')) return 'gemini';
+  if (key.startsWith('sk-proj-') || key.startsWith('sk-svcacct-')) return 'openai';
+}
+
+function normalizeEndpoint(profile: AiProfile) {
+  let url: URL;
+  try { url = new URL(profile.endpoint); } catch { throw new Error('Ingresa un endpoint HTTPS válido.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error('Ingresa un endpoint HTTPS sin credenciales ni fragmentos.');
+  const path = url.pathname.replace(/\/+$/, '');
+  if (profile.protocol === 'gemini' && ['', '/v1beta', '/v1beta/models'].includes(path)) {
+    const model = encodeURIComponent(profile.model.replace(/^models\//, ''));
+    url.pathname = `/v1beta/models/${model}:generateContent`;
+  } else if (profile.protocol === 'anthropic' && ['', '/v1'].includes(path)) {
+    url.pathname = '/v1/messages';
+  } else if (profile.protocol === 'openai' && ['', '/v1', '/api/v1'].includes(path)) {
+    url.pathname = `${path || '/v1'}/chat/completions`;
+  }
+  const recognized = detectProvider(profile.key);
+  if (recognized) {
+    const recipient = Object.entries(PROVIDERS).find(([, info]) => info.endpoint && new URL(info.endpoint).host === url.host)?.[0];
+    if ((profile.provider !== 'custom' && profile.provider !== recognized) || (recipient && recipient !== recognized)) {
+      throw new Error(`La clave corresponde a ${PROVIDERS[recognized].label}. Revisa el proveedor y el endpoint.`);
+    }
+  }
+  return url;
+}
+
+export async function verifyAndSaveProfile(draft: AiProfile, signal?: AbortSignal) {
+  const profile = { ...draft, key: draft.key.trim(), model: draft.model.trim(), endpoint: draft.endpoint.trim() };
+  await complete(profile, 'Responde OK', [], signal);
+  signal?.throwIfAborted();
+  saveAiProvider(profile.provider);
+  saveGeminiApiKey(profile.key);
+  const { model, endpoint, protocol } = profile;
+  localStorage.setItem(`mimo_ai:${profile.provider}`, JSON.stringify({ model, endpoint, protocol }));
+  localStorage.setItem(VERIFIED, profile.provider);
+}
+
+export function askKai(message: string, history: ChatTurn[] = [], signal?: AbortSignal): Promise<string> {
+  return complete(readProfile(), message, history, signal);
+}
+
+async function complete(profile: AiProfile, message: string, history: ChatTurn[], signal?: AbortSignal) {
+  if (!profile.key) throw new Error('Falta la API key. Ingresa tu clave en Configuración de IA.');
+  if (/[^\x21-\x7E]/.test(profile.key)) throw new Error('Copia únicamente la clave API, sin espacios.');
+  if (!profile.model) throw new Error('Ingresa el modelo indicado por tu proveedor.');
+  const url = normalizeEndpoint(profile);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const turns = [...history.slice(-10), { role: 'user', text: message }];
+  const messages = turns.map(turn => ({ role: turn.role === 'kai' ? 'assistant' : 'user', content: turn.text }));
+  let body: object;
+  if (profile.protocol === 'gemini') {
+    headers['x-goog-api-key'] = profile.key;
+    body = {
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: turns.map(turn => ({ role: turn.role === 'kai' ? 'model' : 'user', parts: [{ text: turn.text }] })),
+      generationConfig: { maxOutputTokens: 512 },
+    };
+  } else if (profile.protocol === 'anthropic') {
+    headers['x-api-key'] = profile.key;
+    headers['anthropic-version'] = '2023-06-01';
+    body = { model: profile.model, messages, system: SYSTEM, max_tokens: 512 };
+  } else {
+    headers.Authorization = `Bearer ${profile.key}`;
+    body = { model: profile.model, messages: [{ role: 'system', content: SYSTEM }, ...messages], max_tokens: 512 };
   }
 
-  // OpenRouter y Mistral usan la API de chat al estilo OpenAI.
-  const messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'assistant' : 'user', content: t.text })),
-    { role: 'user', content: message },
-  ];
-
-  const res = await fetch(info.endpoint, {
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_KEY}` },
-    body: JSON.stringify({ model: info.model, messages, temperature: 0.8, max_tokens: 300 }),
+  const timeout = AbortSignal.timeout(60000);
+  const response = await fetch(url, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    redirect: 'error', method: 'POST', headers, body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${info.label} ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content?.trim() || 'No te entendí, ¿puedes repetirlo?';
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error('El proveedor rechazó la clave o el acceso al modelo.');
+    if (response.status === 429) throw new Error('El proveedor alcanzó su límite de uso.');
+    if (response.status === 404) throw new Error('El proveedor no encontró el modelo o el endpoint.');
+    throw new Error(`El proveedor devolvió un error (${response.status}).`);
+  }
+  const data = await response.json();
+  const text = profile.protocol === 'gemini'
+    ? data.candidates?.[0]?.content?.parts?.filter((part: { thought?: boolean }) => !part.thought).map((part: { text?: string }) => part.text).join('')
+    : profile.protocol === 'anthropic'
+      ? data.content?.filter((part: { type: string }) => part.type === 'text').map((part: { text: string }) => part.text).join('')
+      : data.choices?.[0]?.message?.content;
+  if (typeof text !== 'string' || !text.trim()) throw new Error('El modelo no devolvió texto. Revisa el modelo o el formato de API.');
+  return text.trim();
 }
-
-async function askGemini(API_KEY: string, message: string, history: ChatTurn[], signal?: AbortSignal): Promise<string> {
-  const contents = [
-    ...history.slice(-10).map(t => ({ role: t.role === 'kai' ? 'model' : 'user', parts: [{ text: t.text }] })),
-    { role: 'user', parts: [{ text: message }] },
-  ];
-
-  const res = await fetch(PROVIDERS.gemini.endpoint, {
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents,
-      generationConfig: { temperature: 0.8, maxOutputTokens: 300 },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No te entendí, ¿puedes repetirlo?';
-}
-

@@ -8,11 +8,11 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface SettingsScreenProps {
   onBack: () => void;
-  onSignOut: () => void;
-  userEmail: string | null;
+  onConfigure: () => void;
+  onDisconnect: () => void;
 }
 
-export default function SettingsScreen({ onBack, onSignOut, userEmail }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onConfigure, onDisconnect }: SettingsScreenProps) {
   const [sonicResponse, setSonicResponse] = useState(true);
   const [useWhileLocked, setUseWhileLocked] = useState(true);
   const [fullVoiceResponses, setFullVoiceResponses] = useState(true);
@@ -79,20 +79,9 @@ export default function SettingsScreen({ onBack, onSignOut, userEmail }: Setting
 
       {/* Contenido */}
       <div className="flex-1 overflow-y-auto px-5 pb-8">
-        {/* Sección Cuenta */}
-        <div className="bg-[#1C1C1E] rounded-2xl p-5 mb-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            </div>
-            <div className="flex-1">
-              <p className="text-white/60 text-sm">Cuenta</p>
-              <p className="text-white font-medium">{userEmail || 'Invitado'}</p>
-            </div>
-          </div>
+        <div className="bg-[#1C1C1E] rounded-2xl mb-4">
+          <SettingsItem title="Configurar proveedor y clave API" onClick={onConfigure} />
+          <SettingsItem title="Quitar clave activa" onClick={onDisconnect} />
         </div>
 
         {/* Sección Voz */}
@@ -160,10 +149,6 @@ export default function SettingsScreen({ onBack, onSignOut, userEmail }: Setting
           <SettingsItem
             title={isInstalled ? 'Kai instalado' : 'Instalar Kai'}
             onClick={handleInstall}
-          />
-          <SettingsItem
-            title="Salir de Kai"
-            onClick={onSignOut}
           />
           <SettingsItem
             title="Acerca de Kai"

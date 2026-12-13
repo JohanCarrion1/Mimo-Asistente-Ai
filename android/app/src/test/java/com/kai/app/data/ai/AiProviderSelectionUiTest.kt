@@ -40,10 +40,10 @@ class AiProviderSelectionUiTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("nvapi-fake-not-real")
         compose.onNodeWithText("Usar NVIDIA con esta clave").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals("nvidia", prefs.aiProvider)
-        assertEquals("nvapi-fake-not-real", prefs.geminiApiKey)
-        assertEquals("openai", prefs.aiProtocol)
-        compose.onNodeWithText("Proveedor activo: NVIDIA").assertExists()
+        assertEquals("gemini", prefs.aiProvider)
+        assertEquals("", prefs.geminiApiKey)
+        assertFalse(prefs.hasVerifiedAiProfile)
+        compose.onNodeWithText("Proveedor seleccionado: NVIDIA").assertExists()
         compose.onNodeWithText("Destino de la solicitud: integrate.api.nvidia.com/v1/chat/completions").assertExists()
     }
 }

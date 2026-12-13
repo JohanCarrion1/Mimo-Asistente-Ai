@@ -15,6 +15,7 @@ import org.robolectric.shadows.ShadowAccessibilityNodeInfo
 class NodeActionsTest {
     private fun node(): AccessibilityNodeInfo = AccessibilityNodeInfo.obtain().apply {
         isEnabled = true
+        isVisibleToUser = true
         Shadow.extract<ShadowAccessibilityNodeInfo>(this).setRefreshReturnValue(true)
     }
     private fun child(parent: AccessibilityNodeInfo, child: AccessibilityNodeInfo) {

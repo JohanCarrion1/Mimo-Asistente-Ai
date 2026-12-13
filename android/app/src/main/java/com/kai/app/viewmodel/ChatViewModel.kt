@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = application.kaiContainer
-    private val geminiService = container.geminiService
     private val repository = container.conversationRepository
     private val prefs = container.prefs
     private val notifications = container.notifications
@@ -40,6 +39,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val conversationMutex = Mutex()
     private var conversationId = -1L
     private var messagesJob: Job? = null
+    private var currentTask: Job? = null
 
     init {
         viewModelScope.launch {
@@ -55,7 +55,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _isThinking.value = true
         if (prefs.hapticsEnabled) Haptics.tick(getApplication())
 
-        viewModelScope.launch {
+        currentTask = viewModelScope.launch {
             try {
                 val targetId = ensureConversation()
                 repository.addMessage(targetId, ChatRole.USER, message)
@@ -78,6 +78,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 _isThinking.value = false
             }
         }
+    }
+
+    fun stopTask() {
+        currentTask?.cancel()
     }
 
     /** Adds a Kai message directly (quick actions like time/battery/greeting). */

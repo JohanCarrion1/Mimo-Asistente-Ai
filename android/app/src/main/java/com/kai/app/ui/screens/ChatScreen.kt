@@ -105,9 +105,7 @@ import java.util.Calendar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
-    userEmail: String?,
     onOpenSettings: () -> Unit,
-    onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -298,8 +296,6 @@ fun ChatScreen(
                         scope.launch { drawerState.close() }
                         onOpenSettings()
                     },
-                    onSignOut = onSignOut,
-                    userEmail = userEmail,
                     conversations = conversations,
                     onNewConversation = {
                         chatViewModel.newConversation()
@@ -359,12 +355,15 @@ fun ChatScreen(
                         modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
                     SuggestionChip("Organizar mi día") { send("Ayúdame a organizar mi día") }
                     Spacer(Modifier.height(10.dp))
-                    SuggestionChip("Explorar una idea") { send("Ayúdame a desarrollar una idea") }
+                    SuggestionChip("Explorar una app") { input = "Explora " }
                 }
             }
 
             if (listening) {
                 ListeningIndicator()
+            }
+            if (isThinking) {
+                TextButton(onClick = chatViewModel::stopTask) { Text("Detener tarea") }
             }
 
             InputBar(

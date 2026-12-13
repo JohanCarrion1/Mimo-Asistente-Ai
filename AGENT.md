@@ -1,16 +1,25 @@
 # Configuración y agente de pantalla de Mimo
 
-En Ajustes, seleccionar proveedor, introducir su API key y guardar. Se pueden
-especificar modelo y endpoint HTTPS. Anthropic usa Messages, Gemini usa
-GenerateContent y OpenRouter/NVIDIA/OpenAI/Mistral/personalizado usan Chat
-Completions compatible con OpenAI. Esto no garantiza soporte para protocolos
-arbitrarios. Los modelos predeterminados pueden requerir acceso en la cuenta;
-si no están disponibles, introducir un modelo autorizado por el proveedor.
+Al abrir Mimo, elige un proveedor e ingresa su clave API. Mimo prueba la
+conexión antes de abrir el chat. Puedes cambiar el proveedor, el modelo o el
+endpoint desde Ajustes. No se necesita una cuenta de Mimo ni Firebase.
+
+Gemini, OpenAI, NVIDIA, Anthropic, Mistral y OpenRouter están disponibles como
+opciones. En «Otra API», introduce el modelo y el endpoint HTTPS y selecciona
+uno de los formatos compatibles: Chat Completions, GenerateContent o Messages.
+El acceso al modelo depende del proveedor. En la web, el endpoint también
+debe aceptar solicitudes desde el navegador.
 
 Para el control de otras apps, habilitar «Usar agente de pantalla» y después
 el servicio Mimo en Ajustes de accesibilidad de Android. Algunas versiones de
 Android requieren autorizar ajustes restringidos para aplicaciones instaladas
 por APK; Mimo no elude esa protección.
+
+En Android puedes pedir «Explora Fotos» para recorrer pantallas en modo de
+solo lectura, o «Manda a Ana por WhatsApp: llego a las 6» para buscar la
+conversación y preparar el mensaje. Cuando hay que enviarlo, Mimo muestra
+el paso y pide confirmación. Mimo excluye juegos reconocidos por Android.
+El agente puede operar las pantallas que exponen controles de accesibilidad.
 
 Con el agente habilitado, escribir o dictar la petición en lenguaje natural
 en Mimo o su burbuja. No hay frases de usuario predefinidas. El modelo recibe

@@ -9,12 +9,7 @@ import com.kai.app.data.prefs.KaiPreferences
 import com.kai.app.data.model.ChatTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.Response
-import java.io.IOException
-import kotlin.coroutines.resumeWithException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,6 +20,8 @@ import java.util.concurrent.TimeUnit
  * Kotlin port of src/ai.ts::askKai. Uses the same Gemini model, system prompt
  * and generation config so behaviour is identical to the web app.
  */
+data class AiProfile(val provider: String, val key: String, val model: String, val endpoint: String, val protocol: String)
+
 class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpClient? = null) {
 
     private val client = overrideClient ?: OkHttpClient.Builder()
@@ -46,23 +43,26 @@ class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpCli
         temperature: Float = DEFAULT_TEMPERATURE,
         systemPrompt: String = SYSTEM_PROMPT,
         tokenLimit: Int = 400,
+        profile: AiProfile = prefs.aiProfile(),
     ): String =
         withContext(Dispatchers.IO) {
-            val apiKey = AiEndpoint.key(prefs.geminiApiKey.ifBlank {
-                if (prefs.aiProvider == PROVIDER_GEMINI) BuildConfig.GEMINI_API_KEY else ""
+            val apiKey = AiEndpoint.key(profile.key.ifBlank {
+                if (profile.provider == PROVIDER_GEMINI) BuildConfig.GEMINI_API_KEY else ""
             })
             require(apiKey.none { it.isWhitespace() || it.code < 33 || it.code > 126 }) { "La clave contiene caracteres no válidos; copia solo la clave" }
             if (apiKey.isBlank()) throw IllegalStateException("Falta la API key: configúrala en Ajustes")
-            val protocol = prefs.aiProtocol
-            val info = PROVIDERS.getValue(prefs.aiProvider)
-            val target = prefs.providerEndpoint.ifBlank { info.endpoint }
-            AiProviderRouting.validate(prefs.aiProvider, apiKey, target, protocol)
-            if (protocol != PROVIDER_GEMINI) {
-                return@withContext askOpenAiCompatible(prefs.aiProvider, apiKey, message, history, temperature, systemPrompt, tokenLimit)
+            val protocol = profile.protocol
+            val info = PROVIDERS.getValue(profile.provider)
+            if (profile.provider == "custom") {
+                require(profile.model.isNotBlank() && profile.endpoint.isNotBlank()) { "Configura modelo y endpoint para la API personalizada" }
             }
-            if (prefs.aiProvider == "custom") require(prefs.providerModel.isNotBlank() && prefs.providerEndpoint.isNotBlank()) { "Configura modelo y endpoint para la API personalizada" }
-            val selectedModel = prefs.providerModel.ifBlank { model.ifBlank { MODEL } }.removePrefix("models/")
-            val endpoint = AiEndpoint.normalize("gemini", prefs.providerEndpoint, selectedModel).ifBlank { "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent" }
+            val target = profile.endpoint.ifBlank { info.endpoint }
+            AiProviderRouting.validate(profile.provider, apiKey, target, protocol)
+            if (protocol != PROVIDER_GEMINI) {
+                return@withContext askOpenAiCompatible(profile, apiKey, message, history, temperature, systemPrompt, tokenLimit)
+            }
+            val selectedModel = profile.model.ifBlank { model.ifBlank { MODEL } }.removePrefix("models/")
+            val endpoint = AiEndpoint.normalize("gemini", profile.endpoint, selectedModel).ifBlank { "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent" }
             requireSecureEndpoint(endpoint)
 
             val contents = JsonArray().apply {
@@ -110,11 +110,16 @@ class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpCli
             }
         }
 
+    suspend fun verify(profile: AiProfile) {
+        require(profile.key.isNotBlank()) { "Ingresa tu clave API" }
+        askKai("Responde OK", temperature = 0f, systemPrompt = "Responde brevemente.", tokenLimit = 400, profile = profile)
+    }
+
     private suspend fun execute(request: Request): Response = transport.execute(request)
 
     /** OpenRouter y Mistral usan la API de chat al estilo OpenAI. */
     private suspend fun askOpenAiCompatible(
-        provider: String,
+        profile: AiProfile,
         apiKey: String,
         message: String,
         history: List<ChatTurn>,
@@ -122,7 +127,7 @@ class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpCli
         systemPrompt: String,
         tokenLimit: Int,
     ): String {
-        val info = PROVIDERS[provider] ?: PROVIDERS.getValue(DEFAULT_PROVIDER)
+        val info = PROVIDERS.getValue(profile.provider)
         val messages = JsonArray().apply {
             add(JsonObject().apply {
                 addProperty("role", "system")
@@ -140,22 +145,22 @@ class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpCli
             })
         }
         val body = JsonObject().apply {
-            addProperty("model", prefs.providerModel.ifBlank { info.model })
+            addProperty("model", profile.model.ifBlank { info.model })
             add("messages", messages)
             addProperty("temperature", temperature.coerceIn(0f, 2f).toDouble())
             addProperty("max_tokens", tokenLimit)
         }
-        if (prefs.aiProtocol == "anthropic") {
+        if (profile.protocol == "anthropic") {
             messages.remove(0)
             body.addProperty("system", systemPrompt)
         }
-        val endpoint = AiEndpoint.normalize(prefs.aiProtocol, prefs.providerEndpoint, prefs.providerModel.ifBlank { info.model }).ifBlank { info.endpoint }
+        val endpoint = AiEndpoint.normalize(profile.protocol, profile.endpoint, profile.model.ifBlank { info.model }).ifBlank { info.endpoint }
         requireSecureEndpoint(endpoint)
         val request = Request.Builder()
             .url(endpoint)
             .addHeader("Content-Type", "application/json")
             .apply {
-                if (prefs.aiProtocol == "anthropic") {
+                if (profile.protocol == "anthropic") {
                     addHeader("x-api-key", apiKey)
                     addHeader("anthropic-version", "2023-06-01")
                 } else addHeader("Authorization", "Bearer $apiKey")
@@ -168,7 +173,7 @@ class GeminiService(private val prefs: KaiPreferences, overrideClient: OkHttpCli
             if (!response.isSuccessful) {
                 throw AiHttpException(info.label, response.code)
             }
-            if (prefs.aiProtocol == "anthropic") {
+            if (profile.protocol == "anthropic") {
                 JsonParser.parseString(raw).asJsonObject.getAsJsonArray("content")
                     ?.filter { it.asJsonObject.get("type")?.asString == "text" }
                     ?.joinToString("\n") { it.asJsonObject.get("text").asString }.orEmpty()

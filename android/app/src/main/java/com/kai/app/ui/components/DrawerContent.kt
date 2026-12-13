@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -54,8 +53,6 @@ import com.kai.app.ui.theme.KaiTextSecondary
 fun DrawerContent(
     onClose: () -> Unit,
     onSettings: () -> Unit,
-    onSignOut: () -> Unit,
-    userEmail: String?,
     conversations: List<ConversationEntity>,
     onNewConversation: () -> Unit,
     onSelectConversation: (Long) -> Unit,
@@ -215,28 +212,5 @@ fun DrawerContent(
             }
         }
 
-        if (userEmail != null) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
-                Text(
-                    text = userEmail,
-                    color = KaiTextMuted,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onSignOut)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Filled.Logout, contentDescription = null, tint = KaiTextFaint, modifier = Modifier.size(20.dp))
-                    Text("Cerrar sesión", color = KaiTextFaint, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
     }
 }

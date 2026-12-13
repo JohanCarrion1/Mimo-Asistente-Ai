@@ -22,15 +22,7 @@ gradle assembleDebug testDebugUnitTest -PallowEphemeralDebugSigning=true
 
 GitHub Actions ejecuta estas comprobaciones en pull requests a `main`. Los APK instalables se publican únicamente con una clave permanente configurada, como artefactos `Mimo-VERSION`. Ver `UPDATES.md`; una compilación de validación sin esa clave no publica un APK.
 
-## Firebase en los APK de GitHub Actions
-
-Configurar el secreto de Actions `FIREBASE_API_KEY` y las variables de Actions
-`FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`,
-`FIREBASE_MESSAGING_SENDER_ID` y `GOOGLE_WEB_CLIENT_ID` con los valores del
-proyecto Firebase. Se escriben en `android/local.properties` al compilar.
-Sin estos valores sigue disponible el modo invitado; Google/correo requieren
-Firebase. Registrar también la firma SHA del APK y habilitar los proveedores
-correspondientes en Firebase (ver `FIREBASE_SETUP.md`).
+## Claves de IA
 
 Las claves personales de IA se introducen en la app y se guardan por proveedor.
 La clave compartida de versiones anteriores se migra al proveedor seleccionado.

@@ -56,3 +56,28 @@ test('provider requests include previous turns and respect session cancellation'
     globalThis.fetch = original;
   }
 });
+
+test('configuration saves the key only after the selected endpoint accepts it', async () => {
+  const { verifyAndSaveProfile, readProfile, hasVerifiedProfile } = await import('../src/ai.ts');
+  values.clear();
+  const original = globalThis.fetch;
+  const profile = { provider: 'custom', protocol: 'openai', endpoint: 'https://example.com/v1', model: 'my-model', key: 'my-key' } as const;
+  try {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(String(url), 'https://example.com/v1/chat/completions');
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer my-key');
+      assert.equal(init?.redirect, 'error');
+      assert.equal(JSON.parse(String(init?.body)).model, 'my-model');
+      return new Response(null, { status: 401 });
+    };
+    await assert.rejects(verifyAndSaveProfile(profile), /rechazó la clave/);
+    assert.equal(savedApiKey('custom'), '');
+    assert.equal(hasVerifiedProfile(), false);
+    globalThis.fetch = async () => Response.json({ choices: [{ message: { content: 'OK' } }] });
+    await verifyAndSaveProfile(profile);
+    assert.deepEqual(readProfile(), profile);
+    assert.equal(hasVerifiedProfile(), true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

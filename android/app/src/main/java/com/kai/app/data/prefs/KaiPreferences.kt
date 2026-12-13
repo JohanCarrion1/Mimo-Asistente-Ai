@@ -3,7 +3,7 @@ package com.kai.app.data.prefs
 import android.content.Context
 import androidx.core.content.edit
 import com.kai.app.data.ai.GeminiService
-import com.kai.app.data.auth.SessionRestoration
+import com.kai.app.data.ai.AiProfile
 
 /** What the (simulated) side button does when long-pressed on the Kai header. */
 enum class SideButtonAction(val label: String) {
@@ -29,45 +29,13 @@ enum class ThemeMode {
     }
 }
 
-/**
- * Replaces the web app's localStorage/sessionStorage flags:
- *  - `kai_last_user`           -> [lastUser]
- *  - `kai_onboarding_done`     -> [onboardingDone]
- *  - `kai_google_redirect_pending` -> [googleRedirectPending]
- *
- * Also stores the native-only settings: theme, AI configuration, notification
- * and haptic toggles and the active conversation id.
- */
+/** Local preferences for AI configuration, onboarding, and device controls. */
 class KaiPreferences(context: Context) {
-
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    var lastUser: String?
-        get() = prefs.getString(KEY_LAST_USER, null)
-        set(value) = prefs.edit { if (value == null) remove(KEY_LAST_USER) else putString(KEY_LAST_USER, value) }
-
-    val isGuestSession: Boolean
-        get() = prefs.getBoolean(KEY_GUEST_SESSION, lastUser == SessionRestoration.GUEST_EMAIL)
-
-    fun rememberGuestSession() = prefs.edit(commit = true) {
-        putBoolean(KEY_GUEST_SESSION, true)
-        putString(KEY_LAST_USER, SessionRestoration.GUEST_EMAIL)
-        putBoolean(KEY_ONBOARDING_DONE, true)
-        putString(KEY_USER_NAME, "Invitado")
-    }
-
-    fun rememberAuthenticatedUser(userId: String) = prefs.edit(commit = true) {
-        putBoolean(KEY_GUEST_SESSION, false)
-        putString(KEY_LAST_USER, userId)
-    }
 
     var onboardingDone: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
         set(value) = prefs.edit { putBoolean(KEY_ONBOARDING_DONE, value) }
-
-    var googleRedirectPending: Boolean
-        get() = prefs.getBoolean(KEY_GOOGLE_REDIRECT_PENDING, false)
-        set(value) = prefs.edit { putBoolean(KEY_GOOGLE_REDIRECT_PENDING, value) }
 
     var themeMode: ThemeMode
         get() = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null))
@@ -83,9 +51,7 @@ class KaiPreferences(context: Context) {
 
     /** Mirrors the web app's default temperature (0.8). */
     var aiProtocol: String
-        get() = if (aiProvider == "custom") prefs.getString("protocol:custom", "openai")
-            ?.takeIf { it in setOf("openai", "gemini", "anthropic") } ?: "openai"
-            else when (aiProvider) { "gemini" -> "gemini"; "anthropic" -> "anthropic"; else -> "openai" }
+        get() = protocolFor(aiProvider)
         set(value) { if (aiProvider == "custom" && value in setOf("openai", "gemini", "anthropic")) prefs.edit { putString("protocol:custom", value) } }
 
     var providerModel: String
@@ -95,6 +61,39 @@ class KaiPreferences(context: Context) {
     var providerEndpoint: String
         get() = prefs.getString("endpoint:$aiProvider", null).orEmpty()
         set(value) = prefs.edit { putString("endpoint:$aiProvider", value.trim()) }
+
+    private fun protocolFor(provider: String): String = when (provider) {
+        "custom" -> prefs.getString("protocol:custom", "openai")
+            ?.takeIf { it in setOf("openai", "gemini", "anthropic") } ?: "openai"
+        "gemini", "anthropic" -> provider
+        else -> "openai"
+    }
+
+    fun aiProfile(provider: String = aiProvider): AiProfile {
+        migrateApiKey()
+        return AiProfile(
+            provider,
+            prefs.getString("$KEY_GEMINI_API_KEY:$provider", "")?.trim().orEmpty(),
+            prefs.getString("model:$provider", "")?.trim().orEmpty(),
+            prefs.getString("endpoint:$provider", "")?.trim().orEmpty(),
+            protocolFor(provider),
+        )
+    }
+
+    val hasVerifiedAiProfile: Boolean
+        get() = prefs.getBoolean("ai_profile_verified", false) && geminiApiKey.isNotBlank()
+
+    fun saveVerifiedAiProfile(profile: AiProfile) {
+        migrateApiKey()
+        prefs.edit {
+            putString(KEY_AI_PROVIDER, profile.provider)
+            putString("$KEY_GEMINI_API_KEY:${profile.provider}", profile.key.trim())
+            putString("model:${profile.provider}", profile.model.trim())
+            putString("endpoint:${profile.provider}", profile.endpoint.trim())
+            if (profile.provider == "custom") putString("protocol:custom", profile.protocol)
+            putBoolean("ai_profile_verified", true)
+        }
+    }
 
     var screenAgentEnabled: Boolean
         get() = prefs.getBoolean("screen_agent_enabled", false)
@@ -208,23 +207,9 @@ class KaiPreferences(context: Context) {
         get() = prefs.getString(KEY_USER_NAME, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_USER_NAME) else putString(KEY_USER_NAME, value) }
 
-    fun clearOnboarding() = prefs.edit { remove(KEY_ONBOARDING_DONE) }
-
-    fun clearSession() = prefs.edit(commit = true) {
-        putBoolean(KEY_GUEST_SESSION, false)
-        remove(KEY_LAST_USER)
-        remove(KEY_ONBOARDING_DONE)
-        remove(KEY_GOOGLE_REDIRECT_PENDING)
-        remove(KEY_LAST_CONVERSATION)
-        remove(KEY_USER_NAME)
-    }
-
     companion object {
         private const val PREFS_NAME = "kai_prefs"
-        private const val KEY_GUEST_SESSION = "kai_guest_session"
-        private const val KEY_LAST_USER = "kai_last_user"
         private const val KEY_ONBOARDING_DONE = "kai_onboarding_done"
-        private const val KEY_GOOGLE_REDIRECT_PENDING = "kai_google_redirect_pending"
         private const val KEY_THEME_MODE = "kai_theme_mode"
         private const val KEY_AI_MODEL = "kai_ai_model"
         private const val KEY_AI_TEMPERATURE = "kai_ai_temperature"

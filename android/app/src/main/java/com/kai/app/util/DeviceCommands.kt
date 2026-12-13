@@ -240,6 +240,9 @@ object DeviceCommands {
     }
 
     private fun launchPackage(context: Context, pkg: String, name: String): CommandResult {
+        if (com.kai.app.agent.AgentApps(context).isGame(packageName)) {
+            return CommandResult.Reply("Mimo excluye los juegos.")
+        }
         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
         return if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -15,21 +15,38 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 class ScreenAccessService : AccessibilityService() {
-    companion object { var active: ScreenAccessService? = null; private set }
+    companion object {
+        const val UNAVAILABLE = "Pantalla no disponible"
+        const val GAME = "La pantalla muestra un juego"
+        const val PROTECTED = "La pantalla requiere intervención del usuario"
+        var active: ScreenAccessService? = null
+            private set
+    }
+    private val apps by lazy { AgentApps(this) }
+    private var observedPackage = ""
     private val nodes = mutableListOf<AccessibilityNodeInfo>()
     override fun onServiceConnected() { active = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() { /* Feedback interruption does not revoke accessibility access. */ }
-    override fun onDestroy() { active = null; super.onDestroy() }
+    override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
 
     fun observe(): String {
         nodes.clear()
-        val root = rootInActiveWindow ?: return "Pantalla no disponible"
+        observedPackage = ""
+        val root = rootInActiveWindow ?: return UNAVAILABLE
+        val name = root.packageName?.toString() ?: return UNAVAILABLE
+        if (apps.isGame(name)) return GAME
+        if (name.contains("permissioncontroller") || name.contains("packageinstaller")) return PROTECTED
         val result = JsonObject()
-        result.addProperty("package", root.packageName?.toString())
+        result.addProperty("package", name)
         val list = JsonArray()
+        var passwordVisible = false
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
-            if (depth > 30 || nodes.size >= 160 || node.isPassword || !node.isVisibleToUser) return
+            if (depth > 30 || nodes.size >= 160 || !node.isVisibleToUser) return
+            if (node.isPassword) {
+                passwordVisible = true
+                return
+            }
             val id = nodes.size
             nodes.add(node)
             val bounds = Rect().also { node.getBoundsInScreen(it) }
@@ -51,7 +68,12 @@ class ScreenAccessService : AccessibilityService() {
             })
             for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
         }
-        walk(root, 0)
+        if (name != packageName) walk(root, 0)
+        if (passwordVisible) {
+            nodes.clear()
+            return PROTECTED
+        }
+        observedPackage = name
         result.add("nodes", list)
         return result.toString()
     }
@@ -61,7 +83,7 @@ class ScreenAccessService : AccessibilityService() {
         repeat(6) {
             delay(250)
             val current = observe()
-            if (current == previous && current != "Pantalla no disponible") return current
+            if (current == previous && current != UNAVAILABLE) return current
             previous = current
         }
         return previous
@@ -92,25 +114,30 @@ class ScreenAccessService : AccessibilityService() {
 
     fun currentPackage(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
 
-    fun targetText(id: Int): String {
+    fun targetText(id: Int, action: String): String {
         val node = nodes.getOrNull(id) ?: return ""
-        return listOfNotNull(node.text, node.contentDescription, node.hintText).joinToString(" · ").take(300)
+        val target = NodeActions.target(node, action) ?: return ""
+        return listOf(node, target).distinct()
+            .flatMap { listOfNotNull(it.text, it.contentDescription, it.hintText, it.viewIdResourceName?.substringAfterLast('/')) }
+            .joinToString(" · ").take(600)
     }
 
-    fun describeTarget(id: Int): String {
+    fun describeTarget(id: Int, action: String): String {
         val pkg = currentPackage()
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault("la app actual")
-        val target = targetText(id)
+        val target = targetText(id, action)
         return "En $label" + if (target.isNotBlank()) "\nElemento: $target" else ""
     }
 
     fun act(action: String, id: Int, value: String): Boolean {
+        if (observedPackage.isBlank() || currentPackage() != observedPackage || apps.isGame(observedPackage)) return false
         return when (action) {
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
             "open" -> {
+                if (apps.isGame(value) || value == packageName) return false
                 val intent = packageManager.getLaunchIntentForPackage(value) ?: return false
-                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+                runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
             }
             else -> {
                 val node = nodes.getOrNull(id) ?: return false

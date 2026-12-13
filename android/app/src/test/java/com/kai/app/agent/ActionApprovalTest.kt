@@ -16,7 +16,7 @@ class ActionApprovalTest {
         assertFalse(ActionApproval.required(step("enter"), "Buscar", "com.example.music"))
     }
     @Test fun realSensitiveLabelsOverrideAnIncorrectRoutinePrediction() {
-        for (label in listOf("Enviar", "Comprar", "Eliminar conversación", "Transferir", "Publicar", "Guardar cambios", "Descartar borrador")) {
+        for (label in listOf("Enviar", "Comprar", "Eliminar conversación", "Transferir", "Publicar", "Guardar cambios", "Descartar borrador", "sendButton", "message_send")) {
             assertTrue(label, ActionApproval.required(step("click"), label, "com.example.app"))
         }
     }
@@ -28,5 +28,13 @@ class ActionApprovalTest {
     @Test fun keyboardSendAndSystemPermissionChangesAreNotTreatedAsNavigation() {
         assertTrue(ActionApproval.required(step("enter"), "Mensaje", "com.example.chat"))
         assertTrue(ActionApproval.required(step("click"), "Mientras se usa", "com.google.android.permissioncontroller"))
+    }
+    @Test fun explorationAllowsReadingAndRejectsSendingOrEditing() {
+        assertTrue(ActionApproval.exploration("Explora Fotos"))
+        assertFalse(ActionApproval.exploration("Manda un mensaje"))
+        assertTrue(ActionApproval.allowedWhileExploring(step("scroll"), "", "com.example.app"))
+        assertTrue(ActionApproval.allowedWhileExploring(step("click"), "Álbumes", "com.example.app"))
+        assertFalse(ActionApproval.allowedWhileExploring(step("click"), "sendButton", "com.example.chat"))
+        assertFalse(ActionApproval.allowedWhileExploring(step("type"), "Mensaje", "com.example.chat"))
     }
 }

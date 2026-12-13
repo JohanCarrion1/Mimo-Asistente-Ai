@@ -10,7 +10,7 @@ object NodeActions {
         var node: AccessibilityNodeInfo? = start
         repeat(10) {
             val current = node ?: return null
-            if (current.isPassword) return null
+            if (current.isPassword || !current.isVisibleToUser) return null
             if (current.isEnabled && when (action) {
                 "click" -> current.isClickable
                 "longClick" -> current.isLongClickable

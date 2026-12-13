@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +72,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kai.app.ui.theme.KaiBackground
 import com.kai.app.ui.theme.KaiBlue
 import com.kai.app.ui.theme.KaiDivider
-import com.kai.app.ui.theme.KaiPurple
 import com.kai.app.ui.theme.KaiSurface
 import com.kai.app.ui.theme.KaiTextMuted
 import com.kai.app.ui.theme.KaiTextSecondary
@@ -86,7 +83,6 @@ import java.io.File
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
     val container = context.kaiContainer
@@ -216,12 +212,11 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
         ) {
-            AccountCard(prefs.lastUser ?: "prueba@kai.app")
             com.kai.app.ui.components.AiConfiguration(prefs)
             var agentEnabled by remember { mutableStateOf(prefs.screenAgentEnabled) }
             SettingsCard {
                 Text("Control de pantalla con IA", modifier = Modifier.padding(16.dp))
-                Text("Al activarlo, el texto accesible de la pantalla y la lista de apps se enviarán al proveedor configurado para interpretar tus tareas. La navegación normal continúa sin interrupciones; las acciones sensibles o inciertas piden confirmación. Android puede impedir el acceso a pantallas protegidas.", modifier = Modifier.padding(16.dp))
+                Text("Al activarlo, el texto accesible de la pantalla y la lista de apps se enviarán al proveedor configurado para interpretar tus tareas. La navegación normal continúa sin interrupciones; las acciones sensibles o inciertas piden confirmación. El agente excluye juegos y pide que completes manualmente las pantallas protegidas.", modifier = Modifier.padding(16.dp))
                 SettingsToggleItem("Usar agente de pantalla", agentEnabled) {
                     agentEnabled = it
                     prefs.screenAgentEnabled = it
@@ -337,8 +332,6 @@ fun SettingsScreen(
 
             SettingsCard {
                 SettingsItem("Mimo instalado", onClick = { showAbout = true })
-                HorizontalDivider(color = KaiDivider)
-                SettingsItem("Salir de Mimo", onClick = onSignOut)
                 HorizontalDivider(color = KaiDivider)
                 SettingsItem("Acerca de Mimo", onClick = { showAbout = true })
                 HorizontalDivider(color = KaiDivider)
@@ -615,41 +608,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         },
         containerColor = KaiSurface,
     )
-}
-
-@Composable
-private fun AccountCard(email: String) {
-    Surface(
-        color = KaiSurface,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 16.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(KaiBlue, KaiPurple))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-            }
-            Column(modifier = Modifier.padding(start = 16.dp)) {
-                Text("Cuenta", color = KaiTextSecondary, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = email,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-    }
 }
 
 @Composable

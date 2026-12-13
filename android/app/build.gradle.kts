@@ -51,13 +51,6 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        buildConfigField("String", "FIREBASE_API_KEY", "\"${localProp("FIREBASE_API_KEY")}\"")
-        buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"${localProp("FIREBASE_AUTH_DOMAIN")}\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${localProp("FIREBASE_PROJECT_ID")}\"")
-        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"${localProp("FIREBASE_STORAGE_BUCKET")}\"")
-        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"${localProp("FIREBASE_MESSAGING_SENDER_ID")}\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"${localProp("FIREBASE_APP_ID")}\"")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProp("GOOGLE_WEB_CLIENT_ID")}\"")
         buildConfigField("String", "GEMINI_API_KEY", "\"${localProp("GEMINI_API_KEY")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${localProp("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProp("SUPABASE_ANON_KEY")}\"")
@@ -133,14 +126,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Firebase Auth (Google + email), configured manually like src/firebase.ts.
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-    implementation("com.google.firebase:firebase-auth")
 
-    // Google Sign-In via Credential Manager.
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
 
     // Networking for the Gemini "askKai" call.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

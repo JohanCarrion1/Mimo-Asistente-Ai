@@ -1,17 +1,15 @@
-import { askKai } from './ai';
+import { askKai, forgetProfile, hasVerifiedProfile } from './ai';
 import { appendTurn, newConversation, readConversations, writeConversations, type Conversation } from './conversations';
 import { useState, useEffect, useRef } from 'react';
-import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
-import { auth, firebaseEnabled } from './firebase';
 import { AnimatePresence, motion } from 'framer-motion';
-import SplashScreen from './components/SplashScreen';
-import LoginScreen from './components/LoginScreen';
+import AiSetupScreen from './components/AiSetupScreen';
 import WelcomeScreen from './components/WelcomeScreen';
 import PermissionsScreen from './components/PermissionsScreen';
 import SettingsScreen from './components/SettingsScreen';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<'splash' | 'login' | 'welcome' | 'permissions' | 'chat' | 'settings'>('splash');
+  const [currentScreen, setCurrentScreen] = useState<'setup' | 'welcome' | 'permissions' | 'chat' | 'settings'>(() =>
+    hasVerifiedProfile() ? localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome' : 'setup');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState('');
@@ -53,59 +51,15 @@ export default function App() {
   }, [messages.length, isThinking, activeId]);
 
   const [input, setInput] = useState('');
-  const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
-  const hadUser = useRef(false);
-
   useEffect(() => {
-    // Sin Firebase configurado (sin .env) no hay redirect que procesar.
-    if (!firebaseEnabled || !auth) return;
-    getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          console.log("Login exitoso (redirect):", result.user.email);
-        }
-      })
-      .catch((error: any) => {
-        console.error("Error en redirect:", error.code, error.message);
-      });
+    if (hasVerifiedProfile()) activateSession('guest');
   }, []);
 
-  useEffect(() => {
-    if (!firebaseEnabled || !auth) return;
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        activateSession(user.uid);
-        hadUser.current = true;
-        sessionStorage.removeItem('kai_google_redirect_pending');
-        localStorage.setItem('kai_last_user', user.email || user.uid);
-        setUserEmail(user.email || user.uid);
-        setCurrentScreen(localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome');
-      } else {
-        activateSession(null);
-        localStorage.removeItem('kai_last_user');
-        setUserEmail(null);
-        // Solo se vuelve al splash si había una sesión activa: si el usuario
-        // nunca ha iniciado sesión, el flujo manual splash -> login se mantiene.
-        if (hadUser.current) setCurrentScreen('splash');
-      }
-    });
-    return unsubscribe;
-  }, []);
-
-  const handleSignOut = async () => {
+  const disconnect = () => {
+    forgetProfile();
     activateSession(null);
-    try {
-      if (auth) await signOut(auth);
-    } catch (error) {
-      console.error("Error al cerrar sesión:", error);
-    } finally {
-      localStorage.removeItem('kai_onboarding_done');
-      localStorage.removeItem('kai_last_user');
-      sessionStorage.removeItem('kai_google_redirect_pending');
-      setUserEmail(null);
-      setIsDrawerOpen(false);
-      setCurrentScreen('splash');
-    }
+    setIsDrawerOpen(false);
+    setCurrentScreen('setup');
   };
 
   const handleAskKai = async (text: string) => {
@@ -143,38 +97,12 @@ export default function App() {
     handleAskKai(text);
   };
 
-  // Splash Screen
-  if (currentScreen === 'splash') {
-    return (
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="splash"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
-        >
-          <SplashScreen onStart={() => setCurrentScreen('login')} />
-        </motion.div>
-      </AnimatePresence>
-    );
-  }
-
-  // Login Screen
-  if (currentScreen === 'login') {
-    return (
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="login"
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.3, ease: 'easeOut' }}
-        >
-          <LoginScreen onLogin={() => { activateSession('guest'); setUserEmail('prueba@kai.app'); setCurrentScreen('welcome'); }} />
-        </motion.div>
-      </AnimatePresence>
-    );
+  if (currentScreen === 'setup') {
+    return <AiSetupScreen onBack={session.current ? () => setCurrentScreen('settings') : undefined}
+      onConfigured={() => {
+        activateSession('guest');
+        setCurrentScreen(localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome');
+      }} />;
   }
 
   // Welcome Screen
@@ -222,7 +150,7 @@ export default function App() {
           exit={{ opacity: 0, x: 50 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <SettingsScreen onBack={() => setCurrentScreen('chat')} onSignOut={handleSignOut} userEmail={userEmail} />
+          <SettingsScreen onBack={() => setCurrentScreen('chat')} onConfigure={() => setCurrentScreen('setup')} onDisconnect={disconnect} />
         </motion.div>
       </AnimatePresence>
     );
@@ -260,7 +188,7 @@ export default function App() {
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
             className="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50"
           >
-            <DrawerContent conversations={conversations} activeId={activeId} onNewConversation={startConversation} onSelectConversation={(id) => { setActiveId(id); setIsDrawerOpen(false); }} onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} userEmail={userEmail} />
+            <DrawerContent conversations={conversations} activeId={activeId} onNewConversation={startConversation} onSelectConversation={(id) => { setActiveId(id); setIsDrawerOpen(false); }} onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -427,8 +355,8 @@ function SuggestionChip({ text, onClick }: { text: string; onClick?: () => void 
   );
 }
 
-function DrawerContent({ onClose, onSettings, onSignOut, userEmail, conversations, activeId, onNewConversation, onSelectConversation }: {
-  onClose: () => void; onSettings: () => void; onSignOut: () => void; userEmail: string | null;
+function DrawerContent({ onClose, onSettings, conversations, activeId, onNewConversation, onSelectConversation }: {
+  onClose: () => void; onSettings: () => void;
   conversations: Conversation[]; activeId: string; onNewConversation: () => void; onSelectConversation: (id: string) => void;
 }) {
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
@@ -576,33 +504,7 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail, conversation
       </div>
 
       {/* Sesión activa */}
-      {userEmail && (
-        <div className="mt-auto px-3 pb-4">
-          <div className="px-3 py-2 mb-2">
-            <p className="text-white/40 text-xs truncate">{userEmail}</p>
-          </div>
-          <button
-            onClick={onSignOut}
-            className="w-full flex items-center gap-3 px-5 py-3 rounded-xl text-white/60 hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-            <span className="text-sm">Cerrar sesión</span>
-          </button>
-        </div>
-      )}
+
     </div>
   );
 }
