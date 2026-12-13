@@ -181,6 +181,14 @@ class KaiPreferences(context: Context) {
         get() = prefs.getBoolean("wake_allow_system_recognizer", false)
         set(value) = prefs.edit { putBoolean("wake_allow_system_recognizer", value) }
 
+    var localWakeLanguage: String?
+        get() = prefs.getString("wake_local_language", null)
+        set(value) = prefs.edit { putString("wake_local_language", value) }
+
+    var systemWakeLanguage: String?
+        get() = prefs.getString("wake_system_language", null)
+        set(value) = prefs.edit { putString("wake_system_language", value) }
+
     var wakeWordEnabled: Boolean
         get() = prefs.getBoolean("wake_word_enabled", false)
         set(value) = prefs.edit { putBoolean("wake_word_enabled", value) }

@@ -75,10 +75,12 @@ El botón de micrófono del chat y del panel envía el dictado automáticamente
 al terminar de hablar. Mimo pausa la escucha de la palabra durante el dictado
 manual o mientras procesa la orden.
 
-La activación prefiere el reconocimiento en el dispositivo. Si tu teléfono no
-ofrece un motor local compatible, puedes habilitar el motor del sistema desde
-Ajustes. Ese motor puede procesar audio por Internet. Android puede
-interrumpir la escucha en segundo plano. Abre Mimo para reactivarla si sucede.
+La activación busca una variante de español compatible con el reconocedor,
+independientemente del idioma elegido para las respuestas habladas. Si Android
+informa que falta el modelo local y admite la descarga, Ajustes permite
+solicitarlo. Si falla la escucha local, puedes probar el motor del sistema desde
+la misma pantalla. Ese motor puede procesar audio por Internet. Abre Mimo si
+Android interrumpe la escucha en segundo plano.
 
 ## Confirmaciones y herramientas directas
 

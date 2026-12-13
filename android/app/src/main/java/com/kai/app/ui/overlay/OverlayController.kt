@@ -150,7 +150,7 @@ class OverlayController(private val appContext: Context) {
             NativeActions.openAppPermissions(appContext)
             return
         }
-        dictation.toggle(prefs.ttsLanguage, { submitText(it, clearInput = false) }, ::appendKai)
+        dictation.toggle(prefs.systemWakeLanguage ?: prefs.localWakeLanguage, { submitText(it, clearInput = false) }, ::appendKai)
     }
 
     fun destroy() {

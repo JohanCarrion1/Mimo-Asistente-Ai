@@ -113,8 +113,8 @@ internal fun Bundle?.transcript(): String = this?.getStringArrayList(SpeechRecog
 internal fun speechIntent(language: String?, local: Boolean, partial: Boolean): Intent =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language ?: "es-ES")
+        language?.let { putExtra(RecognizerIntent.EXTRA_LANGUAGE, it) }
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial)
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
+        if (!partial) putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
         if (local) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     }

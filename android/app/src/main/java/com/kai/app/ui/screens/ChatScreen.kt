@@ -147,7 +147,7 @@ fun ChatScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dictation.cancel() }
 
     fun startSpeech() {
-        if (!isThinking) dictation.toggle(container.prefs.ttsLanguage, { sendDictation(it) }, ::toast)
+        if (!isThinking) dictation.toggle(container.prefs.systemWakeLanguage ?: container.prefs.localWakeLanguage, { sendDictation(it) }, ::toast)
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(

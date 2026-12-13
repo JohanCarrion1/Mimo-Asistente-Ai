@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,6 +15,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -26,29 +30,56 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class WakeWordService : Service() {
+    data class Recovery(val offerSystem: Boolean, val spanishModel: String?)
+
     companion object {
         private const val ID = 1102
         private const val CHANNEL = "mimo_wake_word"
         private const val STOP = "com.kai.app.STOP_WAKE"
+        private const val USE_SYSTEM = "com.kai.app.WAKE_SYSTEM"
         private var active: WakeWordService? = null
         private val microphoneHolds = mutableSetOf<Any>()
         private val _status = MutableStateFlow("Desactivado")
         val status = _status.asStateFlow()
+        private val _recovery = MutableStateFlow<Recovery?>(null)
+        val recovery = _recovery.asStateFlow()
 
         fun localAvailable(context: Context): Boolean = Build.VERSION.SDK_INT >= 31 &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 
+        fun systemAvailable(context: Context): Boolean =
+            runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+
         fun supported(context: Context, allowSystem: Boolean = false): Boolean =
-            localAvailable(context) || (allowSystem && SpeechRecognizer.isRecognitionAvailable(context))
+            localAvailable(context) || (allowSystem && systemAvailable(context))
+
+        fun explainUnavailable(context: Context) {
+            _recovery.value = Recovery(systemAvailable(context), null)
+            _status.value = if (systemAvailable(context)) "No hay un motor local. Puedes probar el motor del sistema."
+            else "Android no tiene un servicio de reconocimiento de voz habilitado."
+        }
 
         /** Called from the visible activity so Android can start both foreground services. */
-        fun start(context: Context) {
+        fun start(context: Context, useSystem: Boolean = false) {
+            if (active?.started == true && !useSystem) return
+            _recovery.value = null
+            _status.value = "Preparando la escucha en español…"
             FloatingBubbleService.start(context)
-            ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
+            ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java).apply {
+                if (useSystem) action = USE_SYSTEM
+            })
         }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, WakeWordService::class.java))
+        }
+
+        fun revokeSystemFallback() {
+            active?.apply {
+                if (!started || localMode) return
+                if (localAvailable(this)) configureEngine(local = true)
+                else failVoice("La escucha con el motor del sistema se desactivó en Ajustes.")
+            }
         }
 
         fun pause(owner: Any) {
@@ -70,6 +101,14 @@ class WakeWordService : Service() {
     private var localMode = true
     private var errors = 0
     private var started = false
+    private var languages = emptyList<String>()
+    private var languageIndex = 0
+    private val language get() = languages[languageIndex]
+    private var systemEngine: ComponentName? = null
+    private var downloadableSpanish: String? = null
+    private var probing = false
+    private val probeTimeout = Runnable { finishProbe() }
+    private val startupTimeout = Runnable { recognitionError(SpeechRecognizer.ERROR_CLIENT) }
     private val restart = Runnable { listen() }
     private val expire = Runnable {
         clearCommand()
@@ -91,6 +130,7 @@ class WakeWordService : Service() {
         val prefs = kaiContainer.prefs
         if (intent?.action == STOP) {
             prefs.wakeWordEnabled = false
+            _status.value = "Desactivado"
             stopSelf()
             return START_NOT_STICKY
         }
@@ -105,16 +145,22 @@ class WakeWordService : Service() {
             fail("Concede micrófono, notificaciones y permiso para mostrar Mimo sobre otras apps.")
             return START_NOT_STICKY
         }
-        if (started) return START_NOT_STICKY
-        if (!supported(this, prefs.allowSystemWakeRecognition)) {
-            fail("No hay un motor de voz compatible. Revisa las opciones en Ajustes de Mimo.")
+        val useSystem = prefs.allowSystemWakeRecognition && intent?.action == USE_SYSTEM && systemAvailable(this)
+        if (started) {
+            if (useSystem && localMode) configureEngine(local = false)
             return START_NOT_STICKY
         }
-        localMode = localAvailable(this)
+        if (!supported(this, prefs.allowSystemWakeRecognition)) {
+            explainUnavailable(this)
+            prefs.wakeWordEnabled = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
+            localMode = !useSystem && localAvailable(this)
             startForeground(ID, notification())
             started = true
-            scheduleListen()
+            configureEngine(localMode)
         } catch (_: Exception) {
             fail("Android no permitió iniciar la escucha. Vuelve a activar la voz desde Mimo.")
         }
@@ -130,49 +176,125 @@ class WakeWordService : Service() {
         .setOngoing(true)
         .build()
 
-    private fun idleStatus(): String = if (localMode) "Escuchando «Mimo» en el dispositivo" else "Escuchando «Mimo» con el motor del sistema"
+    private fun idleStatus(): String =
+        "Escuchando «Mimo» en español ($language, ${if (localMode) "local" else "motor del sistema"})"
 
-    private fun scheduleListen(delay: Long = 500) {
+    private fun configureEngine(local: Boolean, component: ComponentName? = null) {
+        destroyRecognizer()
+        localMode = local
+        if (local) checkedLocalLanguages = false
+        systemEngine = component
+        errors = 0
+        val prefs = kaiContainer.prefs
+        val lastWorking = if (local) prefs.localWakeLanguage else prefs.systemWakeLanguage
+        languages = WakeLanguages.candidates(resources.configuration.locales[0], lastWorking)
+        languageIndex = 0
+        _status.value = "Preparando la escucha en español…"
+        getSystemService(NotificationManager::class.java).notify(ID, notification())
+        scheduleListen(0)
+    }
+
+    private fun scheduleListen(delay: Long = 350) {
         handler.removeCallbacks(restart)
         if (started && microphoneHolds.isEmpty()) handler.postDelayed(restart, delay)
     }
 
     private fun listen() {
-        if (!started || microphoneHolds.isNotEmpty()) return
+        if (!started || microphoneHolds.isNotEmpty() || probing) return
         if (kaiContainer.tts.isSpeaking) {
             scheduleListen()
             return
         }
-        _status.value = if (commands.awaitingCommand) "Dime qué necesitas…" else idleStatus()
         try {
-            val session = recognizer ?: createRecognizer().also { recognizer = it }
-            session.startListening(speechIntent(kaiContainer.prefs.ttsLanguage, localMode, partial = true))
+            val existing = recognizer
+            val session = existing ?: createRecognizer().also { recognizer = it }
+            if (existing == null && localMode && languageIndex == 0 && Build.VERSION.SDK_INT >= 33 && !checkedLocalLanguages) {
+                checkLocalLanguages(session)
+                return
+            }
+            handler.removeCallbacks(startupTimeout)
+            handler.postDelayed(startupTimeout, 6_000)
+            session.startListening(wakeIntent())
         } catch (_: Exception) {
             recognitionError(SpeechRecognizer.ERROR_CLIENT)
         }
     }
 
+    private var checkedLocalLanguages = false
+
+    @androidx.annotation.RequiresApi(33)
+    private fun checkLocalLanguages(session: SpeechRecognizer) {
+        checkedLocalLanguages = true
+        probing = true
+        handler.postDelayed(probeTimeout, 1_500)
+        try {
+            session.checkRecognitionSupport(wakeIntent(), mainExecutor, object : RecognitionSupportCallback {
+                override fun onSupportResult(support: RecognitionSupport) {
+                    if (recognizer !== session || !probing) return
+                    val installed = WakeLanguages.installedFirst(support.installedOnDeviceLanguages, languages)
+                    val downloadable = WakeLanguages.installedFirst(
+                        support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages, languages,
+                    )
+                    downloadableSpanish = downloadable.firstOrNull()
+                    if (installed.isNotEmpty()) languages = installed
+                    else if (downloadableSpanish != null) {
+                        finishProbe(startListening = false)
+                        if (!trySystem()) failVoice("Falta un modelo local de español para la escucha.")
+                        return
+                    }
+                    finishProbe()
+                }
+
+                override fun onError(error: Int) {
+                    if (recognizer === session) finishProbe()
+                }
+            })
+        } catch (_: Exception) {
+            finishProbe()
+        }
+    }
+
+    private fun finishProbe(startListening: Boolean = true) {
+        if (!probing) return
+        probing = false
+        handler.removeCallbacks(probeTimeout)
+        if (startListening) scheduleListen(0)
+    }
+
+    private fun wakeIntent() = speechIntent(language, localMode, partial = true)
+
     private fun createRecognizer(): SpeechRecognizer {
         val session = if (localMode && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        else SpeechRecognizer.createSpeechRecognizer(this)
+        else SpeechRecognizer.createSpeechRecognizer(this, systemEngine)
         session.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 if (session !== recognizer) return
+                handler.removeCallbacks(startupTimeout)
                 errors = 0
                 accept(results.transcript(), final = true)
                 scheduleListen()
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-                if (session === recognizer) accept(partialResults.transcript(), final = false)
+                if (session !== recognizer) return
+                handler.removeCallbacks(startupTimeout)
+                accept(partialResults.transcript(), final = false)
             }
 
             override fun onError(error: Int) {
                 if (session === recognizer) recognitionError(error)
             }
 
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (session !== recognizer || microphoneHolds.isNotEmpty()) return
+                handler.removeCallbacks(startupTimeout)
+                val prefs = kaiContainer.prefs
+                if (localMode) prefs.localWakeLanguage = language else prefs.systemWakeLanguage = language
+                if (!commands.awaitingCommand) _status.value = idleStatus()
+            }
+            override fun onBeginningOfSpeech() {
+                if (session === recognizer) handler.removeCallbacks(startupTimeout)
+            }
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
@@ -210,27 +332,67 @@ class WakeWordService : Service() {
     }
 
     private fun recognitionError(error: Int) {
+        handler.removeCallbacks(startupTimeout)
         if (commands.utteranceFailed() == WakeCommandSession.Update.Dismiss) FloatingBubbleService.dismissWakePreview()
-        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-            fail("Mimo necesita permiso de micrófono para escuchar la palabra de activación.")
-            return
+        when (error) {
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                fail("Mimo necesita permiso de micrófono para escuchar la palabra de activación.")
+                return
+            }
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                errors = 0
+                scheduleListen()
+                return
+            }
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> {
+                _status.value = "El motor limitó la escucha. Mimo volverá a intentarlo en unos segundos."
+                destroyRecognizer()
+                scheduleListen(12_000)
+                return
+            }
         }
         val languageError = error in setOf(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
-        if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) errors++
-        if (languageError || errors >= 4) {
-            if (localMode && kaiContainer.prefs.allowSystemWakeRecognition && SpeechRecognizer.isRecognitionAvailable(this)) {
-                destroyRecognizer()
-                localMode = false
+        if (localMode && error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && downloadableSpanish == null) {
+            downloadableSpanish = language.takeIf { Build.VERSION.SDK_INT >= 33 }
+        }
+        errors++
+        destroyRecognizer()
+        if (!languageError && errors >= 2 && localMode && trySystem()) return
+        if (languageError || errors >= 2) {
+            if (languageIndex < languages.lastIndex) {
+                languageIndex++
                 errors = 0
-                getSystemService(NotificationManager::class.java).notify(ID, notification())
-                scheduleListen()
-            } else {
-                fail("El motor de voz no está disponible. Revisa el idioma o activa la alternativa del sistema.")
+                _status.value = "Probando español ($language)…"
+                scheduleListen(200)
+                return
             }
+            if (trySystem()) return
+            failVoice(if (languageError) "El servicio no pudo reconocer español." else "El servicio de voz se interrumpió al iniciar.")
             return
         }
-        if (errors > 0) destroyRecognizer()
-        scheduleListen(if (errors > 0) 1_500 else 500)
+        scheduleListen(600)
+    }
+
+    private fun trySystem(): Boolean {
+        if (!kaiContainer.prefs.allowSystemWakeRecognition || !systemAvailable(this)) return false
+        if (localMode) {
+            configureEngine(local = false)
+            return true
+        }
+        if (systemEngine != null) return false
+        val defaultComponent = Settings.Secure.getString(contentResolver, "voice_recognition_service")
+            ?.let(ComponentName::unflattenFromString)
+        val alternative = packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+            .firstOrNull { it != defaultComponent } ?: return false
+        configureEngine(local = false, component = alternative)
+        return true
+    }
+
+    private fun failVoice(reason: String) {
+        val offerSystem = localMode && systemAvailable(this) && !kaiContainer.prefs.allowSystemWakeRecognition
+        _recovery.value = Recovery(offerSystem, downloadableSpanish)
+        fail(reason)
     }
 
     private fun clearCommand() {
@@ -251,6 +413,8 @@ class WakeWordService : Service() {
     }
 
     private fun destroyRecognizer() {
+        handler.removeCallbacks(startupTimeout)
+        finishProbe(startListening = false)
         val session = recognizer
         recognizer = null
         runCatching { session?.destroy() }

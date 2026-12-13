@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,8 @@ import com.kai.app.ui.components.SettingsSliderItem
 import com.kai.app.ui.components.SettingsToggleItem
 import com.kai.app.ui.components.SettingsValueItem
 import com.kai.app.voice.WakeWordService
+import com.kai.app.voice.WakeVoiceModel
+import com.kai.app.voice.requestSpanishWakeModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kai.app.ui.theme.KaiBackground
 import com.kai.app.ui.theme.KaiBlue
@@ -77,6 +80,7 @@ import com.kai.app.ui.theme.KaiTextSecondary
 import com.kai.app.util.NativeActions
 import com.kai.app.util.findActivity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -102,14 +106,19 @@ fun SettingsScreen(
     var allowSystemWake by remember { mutableStateOf(prefs.allowSystemWakeRecognition) }
     var wakeEnabled by remember { mutableStateOf(prefs.wakeWordEnabled) }
     val wakeStatus by WakeWordService.status.collectAsStateWithLifecycle()
+    val wakeRecovery by WakeWordService.recovery.collectAsStateWithLifecycle()
+    val voiceScope = rememberCoroutineScope()
+    var startWithSystem by rememberSaveable { mutableStateOf(false) }
+    var downloadingSpanish by remember { mutableStateOf(false) }
+
     fun enableWake() {
         if (!WakeWordService.supported(context, prefs.allowSystemWakeRecognition)) {
-            Toast.makeText(context, "No hay un motor compatible. Puedes habilitar la alternativa del sistema, si está instalada, o instalar reconocimiento de voz en tu teléfono", Toast.LENGTH_LONG).show()
+            WakeWordService.explainUnavailable(context)
             return
         }
         prefs.wakeWordEnabled = true
         wakeEnabled = true
-        runCatching { WakeWordService.start(context) }.onFailure {
+        runCatching { WakeWordService.start(context, useSystem = startWithSystem) }.onFailure {
             prefs.wakeWordEnabled = false
             wakeEnabled = false
             Toast.makeText(context, "Android no permitió iniciar la escucha. Vuelve a intentarlo desde esta pantalla.", Toast.LENGTH_LONG).show()
@@ -127,6 +136,14 @@ fun SettingsScreen(
     val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Settings.canDrawOverlays(context)) requestWakePermissions()
         else Toast.makeText(context, "Concede permiso para que Mimo muestre el panel flotante.", Toast.LENGTH_SHORT).show()
+    }
+    fun requestWakeActivation(useSystem: Boolean = false) {
+        startWithSystem = useSystem
+        if (!Settings.canDrawOverlays(context)) {
+            overlayPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+        } else {
+            requestWakePermissions()
+        }
     }
     LaunchedEffect(wakeStatus) { wakeEnabled = prefs.wakeWordEnabled }
 
@@ -266,24 +283,46 @@ fun SettingsScreen(
                         wakeEnabled = false
                         prefs.wakeWordEnabled = false
                         WakeWordService.stop(context)
-                    } else if (!Settings.canDrawOverlays(context)) {
-                        toast("Concede a Mimo el permiso para mostrar el panel sobre otras apps.")
-                        overlayPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                     } else {
-                        requestWakePermissions()
+                        requestWakeActivation()
                     }
                 }
                 SettingsToggleItem("Permitir motor del sistema si no hay voz local (puede usar Internet)", allowSystemWake) {
                     allowSystemWake = it
                     prefs.allowSystemWakeRecognition = it
-                    if (!it && prefs.wakeWordEnabled && !WakeWordService.localAvailable(context)) {
-                        prefs.wakeWordEnabled = false
-                        wakeEnabled = false
-                        WakeWordService.stop(context)
-                    }
+                    if (!it) WakeWordService.revokeSystemFallback()
+                    else if (wakeRecovery?.offerSystem == true) requestWakeActivation(useSystem = true)
                 }
                 Text("Di «Mimo» seguido de tu orden. El panel aparece y la orden se envía al terminar de hablar. Puedes cerrar el panel con X o esperar a que se oculte. La notificación permite detener la escucha. Si habilitas el motor del sistema, este puede procesar audio por Internet.", modifier = Modifier.padding(16.dp))
                 Text(wakeStatus, modifier = Modifier.padding(16.dp))
+                if (wakeRecovery?.offerSystem == true && !allowSystemWake) {
+                    TextButton(onClick = {
+                        allowSystemWake = true
+                        prefs.allowSystemWakeRecognition = true
+                        requestWakeActivation(useSystem = true)
+                    }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text("Probar motor del sistema (puede usar Internet)")
+                    }
+                }
+                val spanish = wakeRecovery?.spanishModel
+                if (spanish != null && Build.VERSION.SDK_INT >= 33) {
+                    TextButton(enabled = !downloadingSpanish, onClick = {
+                        downloadingSpanish = true
+                        voiceScope.launch {
+                            try {
+                                when (requestSpanishWakeModel(context, spanish)) {
+                                    WakeVoiceModel.INSTALLED -> requestWakeActivation()
+                                    WakeVoiceModel.REQUESTED -> toast("Android recibió la solicitud. Reactiva «Mimo» al terminar la descarga.")
+                                    WakeVoiceModel.UNAVAILABLE -> toast("Android no pudo descargar el modelo de español.")
+                                }
+                            } finally {
+                                downloadingSpanish = false
+                            }
+                        }
+                    }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(if (downloadingSpanish) "Solicitando descarga…" else "Descargar español para la escucha local")
+                    }
+                }
             }
 
             SettingsCard {
