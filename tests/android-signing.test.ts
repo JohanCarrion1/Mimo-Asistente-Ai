@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { MIMO_ORIGINAL_CERTIFICATE } from '../scripts/apk-signature.ts';
+import { MIMO_RELEASE_CERTIFICATE } from '../scripts/apk-signature.ts';
 
 const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
 test('publishing rejects a different keystore, even if its own certificate is supplied', () => {
@@ -27,7 +27,7 @@ test('publishing rejects a different keystore, even if its own certificate is su
     writeFileSync(outputFile, '');
     assert.equal(run({ ANDROID_KEY_ALIAS: 'incomplete' }).status, 1);
     const result = run({ ...permanent, ANDROID_SIGNING_CERT_SHA256: values.MIMO_SIGNING_CERT_SHA256 });
-    assert.notEqual(values.MIMO_SIGNING_CERT_SHA256, MIMO_ORIGINAL_CERTIFICATE);
+    assert.notEqual(values.MIMO_SIGNING_CERT_SHA256, MIMO_RELEASE_CERTIFICATE);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /firma no coincide/);
     assert.equal(readFileSync(outputFile, 'utf8'), '');

@@ -1,51 +1,46 @@
-# Actualizar Mimo sin desinstalar
+# Instalar y actualizar Mimo 1.2
 
-La actualización mantiene el paquete `com.kai.app` y la identidad de firma
-del [APK original de Mimo](https://github.com/JohanCarrion1/mimo/actions/runs/42410928172/artifacts/13589860966).
-Ese APK tiene `versionCode` 1 y este certificado público SHA-256:
+Mimo 1.2.0 inicia una serie con una nueva firma. El paquete es `com.kai.app` y
+el código inicial es `1200000`. Si tienes el antiguo `Mimo-debug.apk` instalado,
+guarda los datos que quieras conservar antes de desinstalarlo. Android borra los
+datos locales de esa instalación al desinstalarla. Después, instala Mimo 1.2.0.
+
+Las versiones siguientes actualizan esa instalación directamente cuando
+conservan el paquete, usan este certificado y tienen un código de versión
+superior al instalado.
 
 ```text
-6AC1D20FFC3DFF31D58C409165060D740F621098DC4407ADFA8AB514F45FC5EE
+72E7ED96FDED54610AFCEA92DE3608AB3E2911840E6F23B90B921857755CDF82
 ```
 
-La compilación actual publica únicamente APK con ese paquete, ese certificado
-y un código de versión mayor. Si la aplicación se instaló desde otro APK,
-hay que comparar primero su certificado con esta huella. El certificado
-público sirve para comparar firmas. Firmar el APK nuevo requiere el keystore
-original con su clave privada.
+## Conservar la clave de la serie 1.2
 
-## Recuperar y configurar la firma
+Guarda una copia protegida del keystore y su contraseña. La clave privada se
+necesita para todas las actualizaciones futuras. El certificado público o un
+APK firmado sirven para comprobar la firma.
 
-La compilación original de GitHub Actions informó que la ruta configurada
-para guardar el keystore no existía y que no guardó ninguna caché. El artefacto
-conservado contiene el APK. Si se conserva el keystore original en una copia
-privada, el propietario debe configurarlo en **Settings → Secrets and
-variables → Actions → Secrets**:
+En **Settings → Secrets and variables → Actions → Secrets** del repositorio,
+configura estos valores con la clave de Mimo 1.2:
 
 - `ANDROID_KEYSTORE_BASE64` con el contenido del keystore codificado en Base64.
 - `ANDROID_KEYSTORE_PASSWORD` con la contraseña del almacén.
-- `ANDROID_KEY_ALIAS` con el alias de la clave privada original.
-- `ANDROID_KEY_PASSWORD` con la contraseña de esa clave.
+- `ANDROID_KEY_ALIAS` con el alias `mimo`.
+- `ANDROID_KEY_PASSWORD` con la misma contraseña del almacén PKCS#12.
 
-Para comprobar un candidato, `keytool -list -v -keystore /ruta/al/keystore -alias ALIAS`
-solicita la contraseña de forma interactiva y muestra la huella del certificado.
-Mantén el keystore y las contraseñas en una copia privada fuera de Actions.
+El workflow **Build APK** verifica el certificado, el paquete y la versión
+antes de publicar el artefacto ZIP `Mimo-VERSION`. Extrae el APK y ábrelo
+para actualizar Mimo. La compilación de validación sin secretos genera una
+firma temporal y deja el resultado fuera de los artefactos descargables.
 
-Cuando los secretos estén configurados, el workflow **Build APK** comprueba
-la huella, firma y publica `Mimo-VERSION.apk` junto con `version.json` en el
-artefacto ZIP `Mimo-VERSION`. En Android, abre el APK extraído para actualizar
-la instalación conservando sus datos. Si la configuración falta o la
-huella no coincide, el workflow no publica un APK.
+## Versionado y firma local
 
-## Versionado y validación local
+El código de versión de GitHub Actions aumenta a partir de
+`android/version.properties` y `GITHUB_RUN_NUMBER`. Reintentar una ejecución
+conserva su versión. Los artefactos salidos de Actions que sigan a Mimo 1.2.0
+usan un código mayor que `1200000`.
 
-El workflow incrementa el código de versión a partir de
-`android/version.properties` y `GITHUB_RUN_NUMBER`. Las compilaciones de
-validación también consumen números. Reintentar una misma ejecución conserva
-el número asignado.
-
-Para una verificación local, `gradle assembleDebug -PallowEphemeralDebugSigning=true`
-genera un APK con firma temporal. Para firmar una actualización real, usa
-`MIMO_SIGNING_STORE_FILE`, `MIMO_SIGNING_STORE_PASSWORD`,
-`MIMO_SIGNING_KEY_ALIAS` y `MIMO_SIGNING_KEY_PASSWORD` con la clave original,
-y comprueba la firma y la versión antes de distribuir.
+Para firmar localmente, usa `MIMO_SIGNING_STORE_FILE`,
+`MIMO_SIGNING_STORE_PASSWORD`, `MIMO_SIGNING_KEY_ALIAS` y
+`MIMO_SIGNING_KEY_PASSWORD` con el keystore de esta serie. Verifica el APK
+antes de distribuirlo. Para pruebas locales sin distribuir, puedes usar
+`gradle assembleDebug -PallowEphemeralDebugSigning=true`.

@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { MIMO_ORIGINAL_CERTIFICATE } from './apk-signature.ts';
+import { MIMO_RELEASE_CERTIFICATE } from './apk-signature.ts';
 
 const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
 const provided = fields.filter(key => process.env[key]);
@@ -35,7 +35,7 @@ if (publishable) {
 chmodSync(file, 0o600);
 const certificate = keytool(['-exportcert', '-keystore', file, '-storepass:env', 'MIMO_STORE_PASSWORD', '-alias', alias]);
 const fingerprint = createHash('sha256').update(certificate).digest('hex').toUpperCase();
-if (publishable && fingerprint !== MIMO_ORIGINAL_CERTIFICATE) {
+if (publishable && fingerprint !== MIMO_RELEASE_CERTIFICATE) {
   throw new Error('La firma no coincide con la huella SHA-256 esperada. Se bloquea la generación de una actualización incompatible.');
 }
 // Validate the private key too; exporting a certificate alone does not prove it is usable.

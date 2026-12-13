@@ -1,6 +1,6 @@
 export const MIMO_APPLICATION_ID = 'com.kai.app';
-export const MIMO_ORIGINAL_CERTIFICATE = '6AC1D20FFC3DFF31D58C409165060D740F621098DC4407ADFA8AB514F45FC5EE';
-export const MIMO_ORIGINAL_VERSION_CODE = 1;
+export const MIMO_RELEASE_CERTIFICATE = '72E7ED96FDED54610AFCEA92DE3608AB3E2911840E6F23B90B921857755CDF82';
+export const MIMO_FIRST_RELEASE_VERSION_CODE = 1200000;
 
 // Newer Android build-tools include SDK ranges in signer labels. Match the
 // certificate field rather than depending on one presentation of that label.
@@ -16,8 +16,8 @@ export function verifyCertificate(output: string, expected: string): string {
 
 
 export function verifyMimoUpdate(output: string, applicationId: string, versionCode: number): string {
-  if (applicationId !== MIMO_APPLICATION_ID || !Number.isSafeInteger(versionCode) || versionCode <= MIMO_ORIGINAL_VERSION_CODE) {
-    throw new Error('La actualización requiere el paquete original de Mimo y un código de versión mayor.');
+  if (applicationId !== MIMO_APPLICATION_ID || !Number.isSafeInteger(versionCode) || versionCode < MIMO_FIRST_RELEASE_VERSION_CODE) {
+    throw new Error('El APK requiere el paquete de Mimo y un código válido para esta serie.');
   }
-  return verifyCertificate(output, MIMO_ORIGINAL_CERTIFICATE);
+  return verifyCertificate(output, MIMO_RELEASE_CERTIFICATE);
 }

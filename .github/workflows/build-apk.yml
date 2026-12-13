@@ -84,7 +84,7 @@ jobs:
             echo "APK verificado y firmado con la identidad permanente configurada." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Validación correcta; actualización pendiente de la clave original" >> "$GITHUB_STEP_SUMMARY"
-            echo "La compilación pasó las pruebas. La publicación del APK espera la clave de firma original de Mimo." >> "$GITHUB_STEP_SUMMARY"
+            echo "La compilación pasó las pruebas. Configura la clave permanente de Mimo 1.2 para publicar una actualización." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Eliminar clave del runner
