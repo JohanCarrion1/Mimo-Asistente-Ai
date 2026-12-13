@@ -3,9 +3,7 @@ package com.kai.app
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.kai.app.data.model.ChatRole
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -26,7 +24,9 @@ class ChatStartupTest {
         override fun before() {
             val app = RuntimeEnvironment.getApplication() as KaiApplication
             app.container.prefs.bubbleEnabled = false
-            app.container.prefs.rememberGuestSession()
+            val prefs = app.container.prefs
+            prefs.saveVerifiedAiProfile(prefs.aiProfile().copy(key = "test-key"))
+            prefs.onboardingDone = true
             runBlocking {
                 val id = app.container.conversationRepository.newConversation()
                 app.container.prefs.lastConversationId = id
@@ -51,6 +51,6 @@ class ChatStartupTest {
         compose.waitUntil(15000) {
             compose.onAllNodesWithText("Mensaje nuevo").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Explorar una idea").assertDoesNotExist()
+        compose.onNodeWithText("Explorar una app").assertDoesNotExist()
     }
 }

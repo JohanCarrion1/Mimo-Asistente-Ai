@@ -76,6 +76,19 @@ jobs:
           path: dist-android/
           if-no-files-found: error
 
+      - name: Compilar APK de pruebas independiente
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.signing.outputs.publishable != 'true'
+        working-directory: android
+        run: gradle assembleDebug -PmimoPreview=true -PallowEphemeralDebugSigning=true --console=plain
+
+      - name: Subir APK de pruebas independiente
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.signing.outputs.publishable != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mimo-Pruebas-${{ env.MIMO_VERSION_NAME }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
       - name: Informar resultado
         env:
           PUBLISHABLE: ${{ steps.signing.outputs.publishable }}
@@ -85,7 +98,7 @@ jobs:
             echo "APK verificado y firmado con la identidad permanente configurada." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Validación correcta; actualización pendiente de la clave original" >> "$GITHUB_STEP_SUMMARY"
-            echo "No se publica ningún APK porque no está configurada la clave permanente. La clave temporal de prueba no sirve para actualizar una instalación anterior." >> "$GITHUB_STEP_SUMMARY"
+            echo "La actualización de una instalación anterior requiere la clave permanente. Si se generó Mimo Pruebas, utiliza el paquete de pruebas independiente." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Eliminar clave del runner
