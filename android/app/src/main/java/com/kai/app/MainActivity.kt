@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.kai.app.ui.navigation.KaiNavHost
 import com.kai.app.ui.overlay.FloatingBubbleService
 import com.kai.app.ui.theme.KaiBackground
@@ -26,7 +28,11 @@ class MainActivity : ComponentActivity() {
         // Keep the system splash up until the first frame is ready.
         splashScreen.setKeepOnScreenCondition { false }
 
-        maybeStartBubble()
+        lifecycleScope.launch {
+            application.kaiContainer.authRepository.authStateFlow().collect { user ->
+                if (user != null) maybeStartBubble()
+            }
+        }
 
         setContent {
             val themeMode by application.kaiContainer.themeController.mode.collectAsStateWithLifecycle()

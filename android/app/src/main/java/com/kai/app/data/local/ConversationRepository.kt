@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.map
  */
 class ConversationRepository(private val dao: ChatDao) {
 
-    fun observeConversations(): Flow<List<ConversationEntity>> = dao.observeConversations()
+    fun observeConversations(ownerUid: String): Flow<List<ConversationEntity>> = dao.observeConversations(ownerUid)
 
     fun observeMessages(conversationId: Long): Flow<List<ChatTurn>> =
         dao.observeMessages(conversationId).map { list ->
@@ -19,18 +19,21 @@ class ConversationRepository(private val dao: ChatDao) {
         }
 
     /** Returns [preferredId] when it still exists, otherwise creates a fresh one. */
-    suspend fun ensureConversation(preferredId: Long): Long {
-        if (preferredId > 0L && dao.conversation(preferredId) != null) return preferredId
-        return dao.insertConversation(
-            ConversationEntity(title = NEW_CONVERSATION_TITLE, createdAt = System.currentTimeMillis()),
-        )
+    suspend fun ensureConversation(ownerUid: String, preferredId: Long): Long {
+        if (preferredId > 0L && dao.conversation(preferredId, ownerUid) != null) return preferredId
+        return newConversation(ownerUid)
     }
 
-    suspend fun newConversation(): Long = dao.insertConversation(
-        ConversationEntity(title = NEW_CONVERSATION_TITLE, createdAt = System.currentTimeMillis()),
+    suspend fun newConversation(ownerUid: String): Long = dao.insertConversation(
+        ConversationEntity(
+            title = NEW_CONVERSATION_TITLE,
+            createdAt = System.currentTimeMillis(),
+            ownerUid = ownerUid,
+        ),
     )
 
-    suspend fun addMessage(conversationId: Long, role: ChatRole, text: String) {
+    suspend fun addMessage(ownerUid: String, conversationId: Long, role: ChatRole, text: String) {
+        val conversation = dao.conversation(conversationId, ownerUid) ?: return
         dao.insertMessage(
             ChatMessageEntity(
                 conversationId = conversationId,
@@ -40,11 +43,8 @@ class ConversationRepository(private val dao: ChatDao) {
             ),
         )
         // Use the first user message as the conversation title for the drawer.
-        if (role == ChatRole.USER) {
-            val conversation = dao.conversation(conversationId) ?: return
-            if (conversation.title == NEW_CONVERSATION_TITLE) {
-                dao.renameConversation(conversationId, text.take(40))
-            }
+        if (role == ChatRole.USER && conversation.title == NEW_CONVERSATION_TITLE) {
+            dao.renameConversation(conversationId, text.take(40))
         }
     }
 

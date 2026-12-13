@@ -1,7 +1,7 @@
 import { askKai, ChatTurn } from './ai';
 import { useState, useEffect, useRef } from 'react';
-import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
-import { auth, firebaseEnabled } from './firebase';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth } from './firebase';
 import { AnimatePresence, motion } from 'framer-motion';
 import SplashScreen from './components/SplashScreen';
 import LoginScreen from './components/LoginScreen';
@@ -15,70 +15,68 @@ export default function App() {
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [isThinking, setIsThinking] = useState(false);
   const [input, setInput] = useState('');
-  const [userEmail, setUserEmail] = useState<string | null>(() => localStorage.getItem('kai_last_user'));
-  const hadUser = useRef(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState(false);
+  const userId = useRef<string | null>(null);
+  const sessionVersion = useRef(0);
+  const requestPending = useRef(false);
 
   useEffect(() => {
-    // Sin Firebase configurado (sin .env) no hay redirect que procesar.
-    if (!firebaseEnabled || !auth) return;
-    getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          console.log("Login exitoso (redirect):", result.user.email);
-        }
-      })
-      .catch((error: any) => {
-        console.error("Error en redirect:", error.code, error.message);
-      });
-  }, []);
-
-  useEffect(() => {
-    if (!firebaseEnabled || !auth) return;
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    localStorage.removeItem('kai_last_user');
+    sessionStorage.removeItem('kai_google_redirect_pending');
+    if (!auth) return;
+    return onAuthStateChanged(auth, (user) => {
+      const nextId = user?.uid ?? null;
+      if (userId.current === nextId) return;
+      userId.current = nextId;
+      sessionVersion.current++;
+      requestPending.current = false;
+      setMessages([]);
+      setInput('');
+      setIsThinking(false);
+      setIsDrawerOpen(false);
+      setSignOutError(false);
+      setUserEmail(user ? user.email || user.uid : null);
       if (user) {
-        hadUser.current = true;
-        sessionStorage.removeItem('kai_google_redirect_pending');
-        localStorage.setItem('kai_last_user', user.email || user.uid);
-        setUserEmail(user.email || user.uid);
-        setCurrentScreen(localStorage.getItem('kai_onboarding_done') ? 'chat' : 'welcome');
+        const completedOnboarding = localStorage.getItem(`kai_onboarding_done:${user.uid}`);
+        setCurrentScreen(completedOnboarding ? 'chat' : 'welcome');
       } else {
-        localStorage.removeItem('kai_last_user');
-        setUserEmail(null);
-        // Solo se vuelve al splash si había una sesión activa: si el usuario
-        // nunca ha iniciado sesión, el flujo manual splash -> login se mantiene.
-        if (hadUser.current) setCurrentScreen('splash');
+        setCurrentScreen('splash');
       }
     });
-    return unsubscribe;
   }, []);
 
   const handleSignOut = async () => {
+    if (!auth) return;
+    setSignOutError(false);
     try {
-      if (auth) await signOut(auth);
-    } catch (error) {
-      console.error("Error al cerrar sesión:", error);
-    } finally {
-      localStorage.removeItem('kai_onboarding_done');
-      localStorage.removeItem('kai_last_user');
-      sessionStorage.removeItem('kai_google_redirect_pending');
-      setUserEmail(null);
-      setIsDrawerOpen(false);
-      setCurrentScreen('splash');
+      await signOut(auth);
+    } catch {
+      setSignOutError(true);
     }
   };
 
   const handleAskKai = async (text: string) => {
+    if (!userId.current || requestPending.current) return;
+    const currentSession = sessionVersion.current;
+    requestPending.current = true;
     setIsThinking(true);
     setMessages(prev => [...prev, { role: "user", text }]);
     try {
       const reply = await askKai(text, messages);
-      setMessages(prev => [...prev, { role: "kai", text: reply }]);
+      if (sessionVersion.current === currentSession) {
+        setMessages(prev => [...prev, { role: "kai", text: reply }]);
+      }
     } catch (error) {
-      console.error("Error Kai:", error);
-      const detail = error instanceof Error ? error.message : 'Hubo un error, intenta de nuevo.';
-      setMessages(prev => [...prev, { role: "kai", text: detail.slice(0, 200) }]);
+      if (sessionVersion.current === currentSession) {
+        const detail = error instanceof Error ? error.message : 'Hubo un error, intenta de nuevo.';
+        setMessages(prev => [...prev, { role: "kai", text: detail.slice(0, 200) }]);
+      }
     } finally {
-      setIsThinking(false);
+      if (sessionVersion.current === currentSession) {
+        requestPending.current = false;
+        setIsThinking(false);
+      }
     }
   };
 
@@ -117,7 +115,7 @@ export default function App() {
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <LoginScreen onLogin={() => setCurrentScreen('welcome')} />
+          <LoginScreen />
         </motion.div>
       </AnimatePresence>
     );
@@ -151,7 +149,11 @@ export default function App() {
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <PermissionsScreen onComplete={() => setCurrentScreen('chat')} />
+          <PermissionsScreen onComplete={() => {
+            if (!userId.current) return;
+            localStorage.setItem(`kai_onboarding_done:${userId.current}`, 'true');
+            setCurrentScreen('chat');
+          }} />
         </motion.div>
       </AnimatePresence>
     );
@@ -206,7 +208,7 @@ export default function App() {
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
             className="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-[#1C1C1E] z-50"
           >
-            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} userEmail={userEmail} />
+            <DrawerContent onClose={() => setIsDrawerOpen(false)} onSettings={() => { setIsDrawerOpen(false); setCurrentScreen('settings'); }} onSignOut={handleSignOut} signOutError={signOutError} userEmail={userEmail} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -372,7 +374,7 @@ function SuggestionChip({ text, onClick }: { text: string; onClick?: () => void 
   );
 }
 
-function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose: () => void; onSettings: () => void; onSignOut: () => void; userEmail: string | null }) {
+function DrawerContent({ onClose, onSettings, onSignOut, signOutError, userEmail }: { onClose: () => void; onSettings: () => void; onSignOut: () => void; signOutError: boolean; userEmail: string | null }) {
   const [conversationsExpanded, setConversationsExpanded] = useState(true);
 
   const conversationHistory = [
@@ -552,6 +554,7 @@ function DrawerContent({ onClose, onSettings, onSignOut, userEmail }: { onClose:
             </svg>
             <span className="text-sm">Cerrar sesión</span>
           </button>
+          {signOutError && <p role="alert" className="px-5 text-sm text-red-300">No pudimos cerrar la sesión. Inténtalo de nuevo.</p>}
         </div>
       )}
     </div>

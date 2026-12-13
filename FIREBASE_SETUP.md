@@ -1,106 +1,57 @@
-# Configuración de Firebase Auth para Kai
+# Firebase Authentication en Mimo
 
-## Pasos para configurar la autenticación
+Activa **Correo electrónico/contraseña** y **Google** en Firebase Console, en
+**Authentication → Sign-in method**. En el primer acceso por correo, el usuario
+puede elegir **Crear una cuenta**. En accesos posteriores usa **Iniciar sesión**.
 
-### 1. Crear proyecto en Firebase Console
+## Web
 
-1. Ve a [Firebase Console](https://console.firebase.google.com/)
-2. Haz clic en "Agregar proyecto"
-3. Sigue los pasos para crear un nuevo proyecto
+Registra una app web en **Configuración del proyecto → Tus apps**. Copia la
+configuración del cliente a `.env.local`:
 
-### 2. Configurar Authentication
-
-1. En el panel de Firebase, ve a **Authentication** > **Sign-in method**
-2. Habilita los siguientes proveedores:
-   - **Google** (ya viene habilitado por defecto)
-   - **Facebook** (requiere configurar una app en Facebook Developers)
-   - **Twitter** (requiere configurar una app en Twitter Developers)
-
-### 3. Obtener credenciales de configuración
-
-1. Ve a **Configuración del proyecto** (ícono de engranaje)
-2. En la sección "Tus apps", haz clic en el ícono de web (</>)
-3. Registra tu aplicación con un nombre (ej: "Kai Web")
-4. Copia el objeto `firebaseConfig` que te proporciona
-
-### 4. Actualizar el archivo `src/firebase.ts`
-
-Reemplaza los valores de ejemplo con tus credenciales reales:
-
-```typescript
-const firebaseConfig = {
-  apiKey: "AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-  authDomain: "tu-proyecto.firebaseapp.com",
-  projectId: "tu-proyecto",
-  storageBucket: "tu-proyecto.appspot.com",
-  messagingSenderId: "123456789",
-  appId: "1:123456789:web:abcdef123456"
-};
+```dotenv
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
 ```
 
-### 5. Configurar dominios autorizados
+Agrega el dominio donde se sirve Mimo en **Authentication → Settings →
+Authorized domains**. Para desarrollo local, agrega también `localhost` si hace
+falta. Google se abre en una ventana emergente.
 
-1. Ve a **Authentication** > **Settings** > **Authorized domains**
-2. Agrega tu dominio (ej: `localhost`, `tu-dominio.com`)
+## Android
 
-### 6. Configurar proveedores OAuth (opcional)
+Registra el paquete `com.kai.app`. Para Google, registra los SHA-1 y SHA-256 del
+certificado que firma el APK que vas a distribuir. Puedes consultar los de una
+compilación local con `gradle signingReport` desde `android/`.
 
-#### Facebook:
-1. Ve a [Facebook Developers](https://developers.facebook.com/)
-2. Crea una nueva app o usa una existente
-3. Agrega el producto "Facebook Login"
-4. En **Settings** > **Basic**, copia tu App ID y App Secret
-5. En **Facebook Login** > **Settings**, agrega en "Valid OAuth Redirect URIs":
-   ```
-   https://tu-proyecto.firebaseapp.com/__/auth/handler
-   ```
-6. En Firebase Console, pega el App ID y App Secret en la configuración de Facebook
+Agrega los valores de la app Android a `android/local.properties`:
 
-#### Twitter/X:
-1. Ve a [Twitter Developers](https://developer.twitter.com/)
-2. Crea un nuevo proyecto y app
-3. En **User authentication settings**, configura:
-   - Callback URI: `https://tu-proyecto.firebaseapp.com/__/auth/handler`
-   - Website URL: tu sitio web
-4. Copia la API Key y API Key Secret
-5. En Firebase Console, pega estas credenciales en la configuración de Twitter
+```properties
+FIREBASE_API_KEY=
+FIREBASE_PROJECT_ID=
+FIREBASE_STORAGE_BUCKET=
+FIREBASE_MESSAGING_SENDER_ID=
+FIREBASE_APP_ID=
+GOOGLE_WEB_CLIENT_ID=
+```
 
-## Probar la autenticación
+`FIREBASE_APP_ID` es el identificador de la app **Android** en Firebase.
+`GOOGLE_WEB_CLIENT_ID` es el ID de cliente OAuth 2.0 de tipo **Web** del mismo
+proyecto, requerido para el acceso con Google en Android.
 
-1. Ejecuta el proyecto: `npm run dev`
-2. Navega a la pantalla de Login
-3. Haz clic en "Continuar con Google" (el más fácil de probar)
-4. Debería abrirse una ventana popup de Google para iniciar sesión
-5. Después de autenticarte, serás redirigido a la pantalla de bienvenida
+## GitHub Actions
 
-## Manejo de errores
+Configura los mismos nombres en **Settings → Secrets and variables →
+Actions → Variables**. Puedes usar proyectos Firebase distintos para web y
+Android. Las claves `FIREBASE_API_KEY` y `VITE_FIREBASE_API_KEY` también se
+pueden guardar como secretos con esos mismos nombres. Usa la configuración
+del cliente de Firebase y deja las credenciales de cuentas de servicio fuera
+de las compilaciones.
 
-El código incluye manejo de errores para:
-- Usuario cierra la ventana popup
-- Credenciales inválidas
-- Problemas de red
-- Proveedores no configurados
-
-Los errores se muestran en la interfaz con un mensaje descriptivo.
-
-## Notas importantes
-
-- **Seguridad**: Nunca subas tus credenciales de Firebase a un repositorio público
-- **Variables de entorno**: Para producción, considera usar variables de entorno (`.env`)
-- **Reglas de seguridad**: Configura las reglas de Firestore/Database según tus necesidades
-- **Pruebas locales**: Asegúrate de que `localhost` esté en los dominios autorizados
-
-## Recursos adicionales
-
-- [Documentación de Firebase Authentication](https://firebase.google.com/docs/auth)
-- [Firebase Console](https://console.firebase.google.com/)
-- [Guía de inicio rápido de Firebase](https://firebase.google.com/docs/web/setup)
-
-## Estado actual (nov 2026)
-
-- El archivo `.env` ya no está en el repositorio (y quedó ignorado en `.gitignore`).
-  Para desarrollo local con Firebase, crea tu propio `.env` con las variables
-  `VITE_FIREBASE_*`.
-- **Sin Firebase configurado la app sigue funcionando**: el login con
-  `prueba@kai.app` entra directo (sin contraseña) y la API key de Gemini se
-  pega en el login (se guarda en `localStorage`, clave `kai_api_key`).
+Si falta la configuración, el cliente muestra que Firebase está pendiente y el
+chat queda detrás del inicio de sesión. La clave del proveedor de IA es
+independiente de Firebase y se usa para obtener respuestas del chat.

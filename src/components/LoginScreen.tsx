@@ -1,54 +1,128 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-interface LoginScreenProps {
-  onLogin: () => void;
-}
-
-import { signInWithRedirect, getRedirectResult, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { auth, firebaseEnabled } from '../firebase';
+import {
+  createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup,
+} from 'firebase/auth';
+import { auth, googleProvider } from '../firebase';
 import { GEMINI_API_KEY_STORAGE, saveGeminiApiKey, getProvider, saveAiProvider, providerInfo, type AiProvider } from '../ai';
 
-const GOOGLE_REDIRECT_PENDING_KEY = 'kai_google_redirect_pending';
-const TEST_EMAIL = 'prueba@kai.app';
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function LoginScreen({ onLogin }: LoginScreenProps) {
-  const [showToast, setShowToast] = useState(false);
-  const [toastMessage, setToastMessage] = useState('Kai conectado');
-  const [email, setEmail] = useState(TEST_EMAIL);
+function authMessage(error: unknown) {
+  const code = (error as { code?: string } | null)?.code;
+  switch (code) {
+    case 'auth/invalid-email': return 'Escribe un correo electrónico válido.';
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password': return 'El correo o la contraseña son incorrectos.';
+    case 'auth/email-already-in-use': return 'Ese correo ya tiene cuenta. Elige Iniciar sesión.';
+    case 'auth/weak-password':
+    case 'auth/password-does-not-meet-requirements': return 'La contraseña no cumple los requisitos de la cuenta.';
+    case 'auth/user-disabled': return 'Esta cuenta está deshabilitada.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request': return 'Se canceló el inicio de sesión con Google.';
+    case 'auth/popup-blocked': return 'Permite las ventanas emergentes para iniciar sesión con Google.';
+    case 'auth/unauthorized-domain':
+    case 'auth/operation-not-allowed': return 'Este método de acceso no está habilitado en Firebase.';
+    case 'auth/network-request-failed': return 'Revisa tu conexión e inténtalo de nuevo.';
+    case 'auth/too-many-requests': return 'Hubo demasiados intentos. Espera un momento antes de volver a probar.';
+    default: return 'No pudimos completar la solicitud. Inténtalo de nuevo.';
+  }
+}
+
+export default function LoginScreen() {
+  const [notice, setNotice] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [registering, setRegistering] = useState(false);
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_API_KEY_STORAGE) || '');
   const [aiProvider, setAiProvider] = useState<AiProvider>(() => getProvider());
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-
-  const persistApiKey = () => {
-    saveGeminiApiKey(apiKey);
-  };
+  const [busy, setBusy] = useState(false);
+  const requestPending = useRef(false);
 
   useEffect(() => {
-    if (!firebaseEnabled || !auth) return;
-    const redirectWasPending = sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === 'true';
-    getRedirectResult(auth)
-      .then((result) => {
-        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        if (result?.user) {
-          // La navegación la resuelve el listener de App, que decide entre
-          // 'welcome' y 'chat' según la bandera de onboarding.
-          console.log("Login exitoso:", result.user.email);
-        } else if (redirectWasPending) {
-          // El redirect llegó pero Firebase no devolvió resultado: se perdió
-          // porque el contexto no es seguro (http por IP) o el usuario canceló.
-          console.warn(
-            "Google Auth: se inició un redirect pero no hay resultado. " +
-            "Verifica que la app se sirva por HTTPS o en localhost."
-          );
-        }
-      })
-      .catch((error: any) => {
-        sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-        console.error("Error en redirect:", error.code, error.message);
-      });
-  }, []);
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 6500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const runAuthAction = async (action: () => Promise<void>) => {
+    if (requestPending.current) return;
+    requestPending.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      await action();
+    } catch (error) {
+      setNotice(authMessage(error));
+    } finally {
+      requestPending.current = false;
+      setBusy(false);
+    }
+  };
+
+  const saveAiSettings = () => {
+    saveGeminiApiKey(apiKey);
+    saveAiProvider(aiProvider);
+  };
+
+  const handleGoogleLogin = () => {
+    if (!auth || !googleProvider) {
+      setNotice('El inicio de sesión con Google no está configurado.');
+      return;
+    }
+    const firebaseAuth = auth;
+    const provider = googleProvider;
+    void runAuthAction(async () => {
+      await signInWithPopup(firebaseAuth, provider);
+      saveAiSettings();
+    });
+  };
+
+  const submitEmail = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const address = email.trim();
+    if (!emailPattern.test(address)) {
+      setNotice('Escribe un correo electrónico válido.');
+      return;
+    }
+    if (!password.trim() || (registering && password.length < 6)) {
+      setNotice(registering ? 'Usa una contraseña de al menos 6 caracteres.' : 'Escribe tu contraseña.');
+      return;
+    }
+    if (!auth) {
+      setNotice('El inicio de sesión no está configurado en esta versión.');
+      return;
+    }
+    const firebaseAuth = auth;
+    void runAuthAction(async () => {
+      if (registering) await createUserWithEmailAndPassword(firebaseAuth, address, password);
+      else await signInWithEmailAndPassword(firebaseAuth, address, password);
+      saveAiSettings();
+      setPassword('');
+    });
+  };
+
+  const resetPassword = () => {
+    const address = email.trim();
+    if (!emailPattern.test(address)) {
+      setNotice('Escribe un correo electrónico válido para recuperar tu contraseña.');
+      return;
+    }
+    if (!auth) {
+      setNotice('El inicio de sesión no está configurado en esta versión.');
+      return;
+    }
+    const firebaseAuth = auth;
+    void runAuthAction(async () => {
+      try {
+        await sendPasswordResetEmail(firebaseAuth, address);
+      } catch (error) {
+        if ((error as { code?: string } | null)?.code !== 'auth/user-not-found') throw error;
+      }
+      setNotice('Si hay una cuenta con ese correo, recibirás un enlace para recuperar la contraseña.');
+    });
+  };
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -68,106 +142,6 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
       y: 0,
       transition: { duration: 0.4, ease: 'easeOut' },
     },
-  };
-
-  const showToastMessage = (message = 'Kai conectado') => {
-    setToastMessage(message);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 4000);
-  };
-
-  const handleGoogleLogin = async () => {
-    if (!firebaseEnabled || !auth) {
-      showToastMessage('Firebase no está configurado en este build. Usa el correo de prueba.');
-      return;
-    }
-    persistApiKey();
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.addScope('email');
-      provider.addScope('profile');
-      // Flag para detectar el regreso del redirect en Android.
-      sessionStorage.setItem(GOOGLE_REDIRECT_PENDING_KEY, 'true');
-      await signInWithRedirect(auth, provider);
-    } catch (error: any) {
-      sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-      console.error("Error en login con Google:", error.code, error.message);
-      showToastMessage(
-        error.code === 'auth/popup-blocked'
-          ? 'El navegador bloqueó el inicio de sesión. Prueba con el correo electrónico.'
-          : 'No pudimos iniciar sesión con Google. Prueba con el correo electrónico.'
-      );
-    }
-  };
-
-  const authenticateWithEmail = async () => {
-    if (!firebaseEnabled || !auth) {
-      showToastMessage('Firebase no está configurado en este build. Usa el correo de prueba.');
-      return;
-    }
-    if (isAuthenticating) return;
-    if (!email.trim() || !password) {
-      showToastMessage('Escribe tu correo y tu contraseña.');
-      return;
-    }
-    persistApiKey();
-
-    setIsAuthenticating(true);
-    try {
-      try {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
-      } catch (error: any) {
-        // Si la cuenta no existe todavía, se registra en el mismo paso.
-        if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-          await createUserWithEmailAndPassword(auth, email.trim(), password);
-        } else {
-          throw error;
-        }
-      }
-      setPassword('');
-    } catch (error: any) {
-      console.error("Error en login con email:", error.code, error.message);
-      const message =
-        error.code === 'auth/invalid-credential'
-          ? 'Correo o contraseña incorrectos.'
-          : error.code === 'auth/email-already-in-use'
-            ? 'Ese correo ya tiene cuenta. Inicia sesión con tu contraseña.'
-            : 'No pudimos iniciar sesión con correo. Intenta de nuevo.';
-      showToastMessage(message);
-    } finally {
-      setIsAuthenticating(false);
-    }
-  };
-
-  // TODO: Conectar OAuth de X/Twitter
-  const handleXLogin = () => {
-    // Placeholder para implementar autenticación con X/Twitter
-    // Aquí se conectará la API de X OAuth
-    showToastMessage();
-  };
-
-  // TODO: Conectar OAuth de Facebook
-  const handleFacebookLogin = () => {
-    // Placeholder para implementar autenticación con Facebook
-    // Aquí se conectará la API de Facebook OAuth
-    showToastMessage();
-  };
-
-  // Autenticación real con Firebase Auth usando el correo y contraseña de abajo
-  const handleEmailLogin = () => {
-    authenticateWithEmail();
-  };
-
-  // Si el campo sigue con el correo de prueba y no hay contraseña, mantiene el
-  // login simulado de siempre; con cualquier otro correo usa Firebase Auth.
-  const handleTestEmailLogin = () => {
-    persistApiKey();
-    if (email.trim() === TEST_EMAIL && !password) {
-      localStorage.setItem('kai_last_user', email.trim() || TEST_EMAIL);
-      onLogin();
-      return;
-    }
-    authenticateWithEmail();
   };
 
   return (
@@ -203,8 +177,9 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
           {/* Google */}
           <motion.button
             onClick={handleGoogleLogin}
+            disabled={busy || !auth}
             whileTap={{ scale: 0.97 }}
-            className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl bg-white hover:bg-gray-100 transition-colors"
+            className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl bg-white hover:bg-gray-100 transition-colors disabled:opacity-50"
           >
             <svg width="20" height="20" viewBox="0 0 24 24">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -215,120 +190,93 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
             <span className="text-black font-semibold text-base">Continuar con Google</span>
           </motion.button>
 
-          {/* X / Twitter */}
+        </motion.div>
+
+        {!auth && <p role="status" className="mb-5 text-sm text-amber-300">Esta versión aún no está conectada a Firebase.</p>}
+
+        <form onSubmit={submitEmail} noValidate aria-busy={busy}>
+          <motion.div variants={itemVariants} className="mb-4">
+            <label htmlFor="login-email" className="mb-2 block text-sm text-white/70">Correo electrónico</label>
+            <input
+              id="login-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+              disabled={busy}
+              className="w-full rounded-2xl border border-white/10 bg-[#1C1C1E] px-5 py-4 text-white focus:outline-none focus:border-blue-500"
+            />
+          </motion.div>
+
+          <motion.div variants={itemVariants} className="mb-4">
+            <label htmlFor="login-password" className="mb-2 block text-sm text-white/70">Contraseña</label>
+            <input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={registering ? 'new-password' : 'current-password'}
+              required
+              disabled={busy}
+              className="w-full rounded-2xl border border-white/10 bg-[#1C1C1E] px-5 py-4 text-white focus:outline-none focus:border-blue-500"
+            />
+          </motion.div>
+
+          {/* Proveedor de IA: Gemini, OpenRouter o Mistral */}
+          <motion.div variants={itemVariants} className="mb-4">
+            <p className="text-white/40 text-xs mb-2 px-1">Proveedor de IA</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(['gemini', 'openrouter', 'mistral'] as AiProvider[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setAiProvider(p)}
+                  disabled={busy}
+                  className={`py-3 px-2 rounded-xl text-sm font-semibold border transition-colors ${
+                    aiProvider === p
+                      ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
+                      : 'bg-[#1C1C1E] text-white/60 border-white/10 hover:bg-white/5'
+                  }`}
+                >
+                  {p === 'gemini' ? 'Gemini' : p === 'openrouter' ? 'OpenRouter' : 'Mistral'}
+                </button>
+              ))}
+            </div>
+          </motion.div>
+
+          {/* Campo de API key para hablar con Kai */}
+          <motion.div variants={itemVariants} className="mb-4">
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              autoComplete="off"
+              aria-label="Clave del proveedor de IA"
+              disabled={busy}
+              placeholder={`API key de ${providerInfo(aiProvider).label} (${providerInfo(aiProvider).keyUrl})`}
+              className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
+            />
+            <p className="text-white/30 text-xs mt-2 px-1 leading-relaxed">
+              Opcional para iniciar sesión. Para usar el chat, pega tu clave de {providerInfo(aiProvider).label} (gratis en {providerInfo(aiProvider).keyUrl}). Se guarda solo en este dispositivo y es lo que usa Kai para responder.
+            </p>
+          </motion.div>
+
           <motion.button
-            onClick={handleXLogin}
-            whileTap={{ scale: 0.97 }}
-            className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl bg-black border border-white/20 hover:bg-white/5 transition-colors"
+            variants={itemVariants}
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 py-4 font-semibold text-white disabled:opacity-50"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white">
-              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-            </svg>
-            <span className="text-white font-semibold text-base">Continuar con X</span>
+            {busy ? 'Espera un momento…' : registering ? 'Crear cuenta' : 'Iniciar sesión'}
           </motion.button>
-
-          {/* Facebook */}
-          <motion.button
-            onClick={handleFacebookLogin}
-            whileTap={{ scale: 0.97 }}
-            className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl bg-[#1877F2] hover:bg-[#166FE5] transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-            </svg>
-            <span className="text-white font-semibold text-base">Continuar con Facebook</span>
-          </motion.button>
-
-          {/* Email */}
-          <motion.button
-            onClick={handleEmailLogin}
-            whileTap={{ scale: 0.97 }}
-            className="w-full flex items-center justify-center gap-3 py-4 px-6 rounded-2xl bg-[#2A2A2A] hover:bg-[#333333] transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-              <polyline points="22,6 12,13 2,6" />
-            </svg>
-            <span className="text-white font-semibold text-base">Continuar con correo electrónico</span>
-          </motion.button>
-        </motion.div>
-
-        {/* Separador */}
-        <motion.div variants={itemVariants} className="flex items-center gap-4 mb-6">
-          <div className="flex-1 h-px bg-white/10" />
-          <span className="text-white/40 text-sm">O continúa con correo de prueba</span>
-          <div className="flex-1 h-px bg-white/10" />
-        </motion.div>
-
-        {/* Campo de email de prueba */}
-        <motion.div variants={itemVariants} className="mb-4">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            placeholder={TEST_EMAIL}
-            className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
-          />
-        </motion.div>
-
-        {/* Campo de contraseña para login real con Firebase Auth */}
-        <motion.div variants={itemVariants} className="mb-4">
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            placeholder="Tu contraseña"
-            className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
-          />
-        </motion.div>
-
-        {/* Proveedor de IA: Gemini, OpenRouter o Mistral */}
-        <motion.div variants={itemVariants} className="mb-4">
-          <p className="text-white/40 text-xs mb-2 px-1">Proveedor de IA</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(['gemini', 'openrouter', 'mistral'] as AiProvider[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => { setAiProvider(p); saveAiProvider(p); }}
-                className={`py-3 px-2 rounded-xl text-sm font-semibold border transition-colors ${
-                  aiProvider === p
-                    ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
-                    : 'bg-[#1C1C1E] text-white/60 border-white/10 hover:bg-white/5'
-                }`}
-              >
-                {p === 'gemini' ? 'Gemini' : p === 'openrouter' ? 'OpenRouter' : 'Mistral'}
-              </button>
-            ))}
+          <div className="mt-4 flex flex-wrap justify-between gap-3 text-sm text-blue-300">
+            <button type="button" disabled={busy} onClick={() => { setRegistering(!registering); setNotice(''); }}>
+              {registering ? 'Ya tengo cuenta' : 'Crear una cuenta'}
+            </button>
+            {!registering && <button type="button" disabled={busy} onClick={resetPassword}>Olvidé mi contraseña</button>}
           </div>
-        </motion.div>
-
-        {/* Campo de API key para hablar con Kai */}
-        <motion.div variants={itemVariants} className="mb-4">
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            autoComplete="off"
-            placeholder={`API key de ${providerInfo(aiProvider).label} (${providerInfo(aiProvider).keyUrl})`}
-            className="w-full py-4 px-5 rounded-2xl bg-[#1C1C1E] text-white/70 text-base border border-white/10 focus:outline-none focus:border-[#3B82F6]/50 transition-colors"
-          />
-          <p className="text-white/30 text-xs mt-2 px-1 leading-relaxed">
-            Pega tu API key de {providerInfo(aiProvider).label} (gratis en {providerInfo(aiProvider).keyUrl}). Se guarda solo en este dispositivo y es lo que usa Kai para responder.
-          </p>
-        </motion.div>
-
-        {/* Botón de continuar con email de prueba - ÚNICO que navega */}
-        <motion.button
-          variants={itemVariants}
-          onClick={handleTestEmailLogin}
-          whileTap={{ scale: 0.97 }}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold text-base hover:from-blue-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-500/20"
-        >
-          Continuar con correo de prueba
-        </motion.button>
+        </form>
 
         {/* Texto legal */}
         <motion.p variants={itemVariants} className="text-center text-white/30 text-xs mt-6 px-4">
@@ -338,7 +286,7 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
 
       {/* Toast de notificación */}
       <AnimatePresence>
-        {showToast && (
+        {notice && (
           <motion.div
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -354,8 +302,8 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
 
                 </svg>
               </div>
-              <p className="text-white text-sm font-medium">
-                {toastMessage}
+              <p role="status" className="text-white text-sm font-medium">
+                {notice}
               </p>
             </div>
           </motion.div>

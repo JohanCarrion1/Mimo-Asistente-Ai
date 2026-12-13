@@ -11,11 +11,11 @@ interface ChatDao {
     @Insert
     suspend fun insertConversation(conversation: ConversationEntity): Long
 
-    @Query("SELECT * FROM conversations ORDER BY createdAt DESC")
-    fun observeConversations(): Flow<List<ConversationEntity>>
+    @Query("SELECT * FROM conversations WHERE ownerUid = :ownerUid ORDER BY createdAt DESC")
+    fun observeConversations(ownerUid: String): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
-    suspend fun conversation(id: Long): ConversationEntity?
+    @Query("SELECT * FROM conversations WHERE id = :id AND ownerUid = :ownerUid LIMIT 1")
+    suspend fun conversation(id: Long, ownerUid: String): ConversationEntity?
 
     @Query("UPDATE conversations SET title = :title WHERE id = :id")
     suspend fun renameConversation(id: Long, title: String)

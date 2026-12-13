@@ -31,7 +31,7 @@ enum class ThemeMode {
 /**
  * Replaces the web app's localStorage/sessionStorage flags:
  *  - `kai_last_user`           -> [lastUser]
- *  - `kai_onboarding_done`     -> [onboardingDone]
+ *  - `kai_onboarding_done`     -> account-scoped onboarding
  *  - `kai_google_redirect_pending` -> [googleRedirectPending]
  *
  * Also stores the native-only settings: theme, AI configuration, notification
@@ -45,13 +45,11 @@ class KaiPreferences(context: Context) {
         get() = prefs.getString(KEY_LAST_USER, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_LAST_USER) else putString(KEY_LAST_USER, value) }
 
-    var onboardingDone: Boolean
-        get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
-        set(value) = prefs.edit { putBoolean(KEY_ONBOARDING_DONE, value) }
+    fun hasCompletedOnboarding(userId: String): Boolean =
+        prefs.getBoolean("${KEY_ONBOARDING_DONE}:$userId", false)
 
-    var googleRedirectPending: Boolean
-        get() = prefs.getBoolean(KEY_GOOGLE_REDIRECT_PENDING, false)
-        set(value) = prefs.edit { putBoolean(KEY_GOOGLE_REDIRECT_PENDING, value) }
+    fun completeOnboarding(userId: String) =
+        prefs.edit { putBoolean("${KEY_ONBOARDING_DONE}:$userId", true) }
 
     var themeMode: ThemeMode
         get() = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null))
@@ -148,8 +146,6 @@ class KaiPreferences(context: Context) {
     var userName: String?
         get() = prefs.getString(KEY_USER_NAME, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_USER_NAME) else putString(KEY_USER_NAME, value) }
-
-    fun clearOnboarding() = prefs.edit { remove(KEY_ONBOARDING_DONE) }
 
     fun clearSession() = prefs.edit {
         remove(KEY_LAST_USER)

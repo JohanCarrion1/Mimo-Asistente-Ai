@@ -190,7 +190,7 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
         ) {
-            AccountCard(prefs.lastUser ?: "prueba@kai.app")
+            AccountCard(prefs.lastUser.orEmpty())
 
             SettingsCard {
                 SettingsToggleItem("Tema oscuro", darkTheme) {

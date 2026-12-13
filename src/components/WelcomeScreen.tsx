@@ -10,7 +10,6 @@ export default function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
   const [selectedLang, setSelectedLang] = useState('Español (Latinoamérica)');
 
   const handleStart = () => {
-    localStorage.setItem('kai_onboarding_done', 'true');
     onComplete();
   };
 

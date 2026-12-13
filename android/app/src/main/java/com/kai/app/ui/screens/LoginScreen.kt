@@ -16,10 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -28,6 +25,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,8 +63,6 @@ import com.kai.app.ui.theme.KaiTextSecondary
 import com.kai.app.viewmodel.AuthViewModel
 import kotlinx.coroutines.launch
 
-private const val TEST_EMAIL = AuthViewModel.TEST_EMAIL
-
 private data class ProviderOption(val id: String, val label: String)
 
 private val PROVIDER_OPTIONS = listOf(
@@ -83,33 +79,20 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val toast by viewModel.toast.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
 
     LaunchedEffect(toast) {
         toast?.let {
             snackbarHostState.showSnackbar(it)
-            viewModel.consumeToast()
+            viewModel.consumeToast(it)
         }
     }
 
-    var email by rememberSaveable { mutableStateOf(TEST_EMAIL) }
-    var password by rememberSaveable { mutableStateOf("") }
-    var apiKey by rememberSaveable { mutableStateOf(viewModel.geminiApiKey) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf(viewModel.geminiApiKey) }
     var aiProvider by rememberSaveable { mutableStateOf(viewModel.aiProvider) }
-    var isAuthenticating by remember { mutableStateOf(false) }
-
-    fun saveApiKey() {
-        viewModel.saveGeminiApiKey(apiKey)
-        viewModel.saveAiProvider(aiProvider)
-    }
-
-    fun authenticate() {
-        saveApiKey()
-        scope.launch {
-            isAuthenticating = true
-            viewModel.emailLogin(email, password)
-            isAuthenticating = false
-        }
-    }
+    var registering by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = KaiBackground,
@@ -156,27 +139,25 @@ fun LoginScreen(
                     containerColor = Color.White,
                     contentColor = Color.Black,
                     icon = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.width(20.dp)) },
-                    onClick = {
-                        saveApiKey()
-                        scope.launch { viewModel.signInWithGoogle(context) }
-                    },
+                    enabled = !busy,
+                    onClick = { scope.launch { viewModel.signInWithGoogle(context, apiKey, aiProvider) } },
                 )
                 Spacer(Modifier.height(12.dp))
             }
-            LoginOptionButton(
-                text = "Continuar con correo electrónico",
-                containerColor = KaiSurfaceVariant,
-                contentColor = Color.White,
-                icon = { Icon(Icons.Filled.Email, contentDescription = null, tint = Color.White, modifier = Modifier.width(20.dp)) },
-                onClick = { authenticate() },
-            )
+
+            if (!viewModel.isConfigured) {
+                Text(
+                    text = "Esta versión aún no está conectada a Firebase.",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             Spacer(Modifier.height(28.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(modifier = Modifier.weight(1f), color = KaiOutline)
                 Text(
-                    text = "O continúa con correo de prueba",
+                    text = "Correo y contraseña",
                     color = KaiTextMuted,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -190,7 +171,8 @@ fun LoginScreen(
                 value = email,
                 onValueChange = { email = it },
                 singleLine = true,
-                placeholder = { Text(TEST_EMAIL, color = KaiTextMuted) },
+                label = { Text("Correo electrónico") },
+                enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 shape = RoundedCornerShape(16.dp),
                 colors = kaiTextFieldColors(),
@@ -201,7 +183,8 @@ fun LoginScreen(
                 value = password,
                 onValueChange = { password = it },
                 singleLine = true,
-                placeholder = { Text("Tu contraseña", color = KaiTextMuted) },
+                label = { Text("Contraseña") },
+                enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 shape = RoundedCornerShape(16.dp),
@@ -223,7 +206,7 @@ fun LoginScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { aiProvider = option.id },
+                            .clickable(enabled = !busy) { aiProvider = option.id },
                     ) {
                         Text(
                             text = option.label,
@@ -240,11 +223,12 @@ fun LoginScreen(
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
+                enabled = !busy,
                 singleLine = true,
                 placeholder = { Text("API key de tu proveedor de IA", color = KaiTextMuted) },
                 supportingText = {
                     Text(
-                        "Consigue la clave gratis en aistudio.google.com (Gemini), openrouter.ai/keys (OpenRouter) o console.mistral.ai (Mistral). Se guarda solo en tu teléfono y Mimo la necesita para responder.",
+                        "Opcional para iniciar sesión. Mimo necesita una clave del proveedor para responder en el chat.",
                         color = KaiTextFaint,
                     )
                 },
@@ -258,18 +242,28 @@ fun LoginScreen(
             Spacer(Modifier.height(20.dp))
 
             GradientButton(
-                text = "Continuar con correo de prueba",
-                enabled = !isAuthenticating,
-                onClick = {
-                    saveApiKey()
-                    if (email.trim() == TEST_EMAIL && password.isBlank()) {
-                        viewModel.continueWithTestAccount()
-                    } else {
-                        authenticate()
-                    }
+                text = when {
+                    busy -> "Espera un momento…"
+                    registering -> "Crear cuenta"
+                    else -> "Iniciar sesión"
                 },
+                enabled = !busy,
+                onClick = { viewModel.emailLogin(email, password, registering, apiKey, aiProvider) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { registering = !registering }, enabled = !busy) {
+                    Text(if (registering) "Ya tengo cuenta" else "Crear una cuenta")
+                }
+                if (!registering) {
+                    TextButton(onClick = { viewModel.resetPassword(email) }, enabled = !busy) {
+                        Text("Olvidé mi contraseña")
+                    }
+                }
+            }
 
             Spacer(Modifier.height(24.dp))
 
@@ -311,6 +305,7 @@ private fun LoginOptionButton(
     containerColor: Color,
     contentColor: Color,
     icon: @Composable () -> Unit,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -318,7 +313,7 @@ private fun LoginOptionButton(
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(vertical = 16.dp, horizontal = 20.dp),

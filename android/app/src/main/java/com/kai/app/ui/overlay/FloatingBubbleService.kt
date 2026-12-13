@@ -23,6 +23,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kai.app.MainActivity
 import com.kai.app.R
+import com.kai.app.kaiContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Bixby-style floating bubble overlay. A [TYPE_APPLICATION_OVERLAY] window hosts
@@ -39,7 +45,7 @@ class FloatingBubbleService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         fun start(context: Context) {
-            if (!Settings.canDrawOverlays(context)) {
+            if (context.kaiContainer.authRepository.currentUser == null || !Settings.canDrawOverlays(context)) {
                 return
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -65,6 +71,7 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var params: WindowManager.LayoutParams
     private var overlayView: ComposeView? = null
     private lateinit var controller: OverlayController
@@ -81,11 +88,18 @@ class FloatingBubbleService : Service() {
         screenH = dm.heightPixels
         controller = OverlayController(applicationContext)
         createChannel()
+        val authRepository = kaiContainer.authRepository
+        val ownerUid = authRepository.currentUser?.uid
+        serviceScope.launch {
+            authRepository.authStateFlow().collect { user ->
+                if (ownerUid == null || user?.uid != ownerUid) stopSelf()
+            }
+        }
         main().post { ensureOverlay(wm) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!Settings.canDrawOverlays(this)) {
+        if (kaiContainer.authRepository.currentUser == null || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -110,7 +124,7 @@ class FloatingBubbleService : Service() {
 
     private fun ensureOverlay(wm: WindowManager) {
         if (overlayView != null) return
-        if (!Settings.canDrawOverlays(this)) {
+        if (kaiContainer.authRepository.currentUser == null || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
@@ -220,6 +234,7 @@ class FloatingBubbleService : Service() {
     private fun main() = Handler(Looper.getMainLooper())
 
     override fun onDestroy() {
+        serviceScope.cancel()
         overlayView?.let { view ->
             runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
         }

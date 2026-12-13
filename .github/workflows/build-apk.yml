@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +30,13 @@ jobs:
           gradle-version: "8.9"
 
       - name: Compilar web (verificacion de tipos y build)
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         run: |
           set -o pipefail
           npm ci
@@ -41,10 +50,22 @@ jobs:
           key: mimo-android-debug-keystore-v1
 
       - name: Compilar APK debug
+        env:
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           cd android
           echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+          if [[ -z "$FIREBASE_API_KEY" || -z "$FIREBASE_APP_ID" || -z "$FIREBASE_PROJECT_ID" ]]; then
+            echo "::warning::APK sin configuración de Firebase. El acceso estará deshabilitado."
+          elif [[ -z "$GOOGLE_WEB_CLIENT_ID" ]]; then
+            echo "::warning::APK sin cliente OAuth de Google. Solo estará disponible el acceso por correo."
+          fi
           gradle assembleDebug --console=plain 2>&1 | tee ../gradle-output.txt
 
       - name: Subir APK (Mimo-debug)
@@ -54,7 +75,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Reportar error en un issue
-        if: failure()
+        if: failure() && github.event_name != 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |

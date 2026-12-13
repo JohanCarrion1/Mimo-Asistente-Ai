@@ -7,14 +7,16 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// BuildConfig values are sourced from android/local.properties so secrets stay
-// out of version control (mirrors the web app's .env file).
+// Local configuration takes precedence over environment variables supplied by CI.
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-fun localProp(key: String): String = localProperties.getProperty(key, "")
+fun configString(key: String): String {
+    val value = localProperties.getProperty(key) ?: System.getenv(key).orEmpty()
+    return "\"${value.trim().replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
 
 android {
     namespace = "com.kai.app"
@@ -27,16 +29,16 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        buildConfigField("String", "FIREBASE_API_KEY", "\"${localProp("FIREBASE_API_KEY")}\"")
-        buildConfigField("String", "FIREBASE_AUTH_DOMAIN", "\"${localProp("FIREBASE_AUTH_DOMAIN")}\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${localProp("FIREBASE_PROJECT_ID")}\"")
-        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"${localProp("FIREBASE_STORAGE_BUCKET")}\"")
-        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"${localProp("FIREBASE_MESSAGING_SENDER_ID")}\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"${localProp("FIREBASE_APP_ID")}\"")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProp("GOOGLE_WEB_CLIENT_ID")}\"")
-        buildConfigField("String", "GEMINI_API_KEY", "\"${localProp("GEMINI_API_KEY")}\"")
-        buildConfigField("String", "SUPABASE_URL", "\"${localProp("SUPABASE_URL")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProp("SUPABASE_ANON_KEY")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", configString("FIREBASE_API_KEY"))
+        buildConfigField("String", "FIREBASE_AUTH_DOMAIN", configString("FIREBASE_AUTH_DOMAIN"))
+        buildConfigField("String", "FIREBASE_PROJECT_ID", configString("FIREBASE_PROJECT_ID"))
+        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", configString("FIREBASE_STORAGE_BUCKET"))
+        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", configString("FIREBASE_MESSAGING_SENDER_ID"))
+        buildConfigField("String", "FIREBASE_APP_ID", configString("FIREBASE_APP_ID"))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", configString("GOOGLE_WEB_CLIENT_ID"))
+        buildConfigField("String", "GEMINI_API_KEY", configString("GEMINI_API_KEY"))
+        buildConfigField("String", "SUPABASE_URL", configString("SUPABASE_URL"))
+        buildConfigField("String", "SUPABASE_ANON_KEY", configString("SUPABASE_ANON_KEY"))
     }
 
     buildTypes {

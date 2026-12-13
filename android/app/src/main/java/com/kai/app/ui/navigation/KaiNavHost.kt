@@ -24,6 +24,7 @@ import com.kai.app.viewmodel.AuthViewModel
 fun KaiNavHost() {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = viewModel()
+    val userId by authViewModel.userId.collectAsStateWithLifecycle()
     val userEmail by authViewModel.userEmail.collectAsStateWithLifecycle()
 
     // Auth state drives navigation the same way App.tsx did: a signed-in user
@@ -36,7 +37,7 @@ fun KaiNavHost() {
                 AuthDestination.CHAT -> Routes.CHAT
             }
             navController.navigate(route) {
-                popUpTo(0) { inclusive = true }
+                popUpTo(navController.graph.id)
                 launchSingleTop = true
             }
         }
@@ -60,19 +61,21 @@ fun KaiNavHost() {
         }
 
         composable(Routes.WELCOME) {
+            if (userId == null) return@composable
             WelcomeScreen(
                 onComplete = {
-                    authViewModel.completeOnboarding()
                     navController.navigate(Routes.PERMISSIONS) { launchSingleTop = true }
                 },
             )
         }
 
         composable(Routes.PERMISSIONS) {
+            if (userId == null) return@composable
             PermissionsScreen(
                 onComplete = {
+                    authViewModel.completeOnboarding()
                     navController.navigate(Routes.CHAT) {
-                        popUpTo(0) { inclusive = true }
+                        popUpTo(navController.graph.id)
                         launchSingleTop = true
                     }
                 },
@@ -80,6 +83,7 @@ fun KaiNavHost() {
         }
 
         composable(Routes.SETTINGS) {
+            if (userId == null) return@composable
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onSignOut = { authViewModel.signOut() },
@@ -87,6 +91,7 @@ fun KaiNavHost() {
         }
 
         composable(Routes.CHAT) {
+            if (userId == null) return@composable
             ChatScreen(
                 userEmail = userEmail,
                 onOpenSettings = {
