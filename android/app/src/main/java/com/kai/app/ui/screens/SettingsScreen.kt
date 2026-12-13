@@ -66,7 +66,6 @@ import com.kai.app.ui.components.SettingsItem
 import com.kai.app.ui.components.SettingsSliderItem
 import com.kai.app.ui.components.SettingsToggleItem
 import com.kai.app.ui.components.SettingsValueItem
-import com.kai.app.ui.overlay.FloatingBubbleService
 import com.kai.app.voice.WakeWordService
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kai.app.ui.theme.KaiBackground
@@ -110,8 +109,6 @@ fun SettingsScreen(
         }
         prefs.wakeWordEnabled = true
         wakeEnabled = true
-        prefs.bubbleEnabled = false
-        FloatingBubbleService.stop(context)
         runCatching { WakeWordService.start(context) }.onFailure {
             prefs.wakeWordEnabled = false
             wakeEnabled = false
@@ -122,11 +119,16 @@ fun SettingsScreen(
         if (result.values.all { it }) enableWake()
         else Toast.makeText(context, "La activación por voz necesita los permisos de micrófono y notificación", Toast.LENGTH_LONG).show()
     }
-    var bubbleEnabled by remember { mutableStateOf(prefs.bubbleEnabled) }
-    LaunchedEffect(wakeStatus) {
-        wakeEnabled = prefs.wakeWordEnabled
-        bubbleEnabled = prefs.bubbleEnabled
+    fun requestWakePermissions() {
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        wakePermissionLauncher.launch(permissions.toTypedArray())
     }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) requestWakePermissions()
+        else Toast.makeText(context, "Concede permiso para que Mimo muestre el panel flotante.", Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(wakeStatus) { wakeEnabled = prefs.wakeWordEnabled }
 
     var showVoiceRecord by remember { mutableStateOf(false) }
     var showVoiceLanguage by remember { mutableStateOf(false) }
@@ -141,28 +143,6 @@ fun SettingsScreen(
         val activity = context.findActivity() ?: return
         val flag = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
         if (prefs.useWhileLocked) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
-    }
-
-    fun toggleBubble(enabled: Boolean) {
-        bubbleEnabled = enabled
-        prefs.bubbleEnabled = enabled
-        if (enabled) {
-            if (Settings.canDrawOverlays(context)) {
-                FloatingBubbleService.start(context.applicationContext)
-            } else {
-                toast("Concede el permiso de superposición para mostrar el botón")
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}"),
-                        ),
-                    )
-                }
-            }
-        } else {
-            FloatingBubbleService.stop(context.applicationContext)
-        }
     }
 
     val recordPermissionLauncher = rememberLauncherForActivityResult(
@@ -281,21 +261,16 @@ fun SettingsScreen(
             }
 
             SettingsCard {
-                SettingsToggleItem("Mostrar burbuja permanentemente", bubbleEnabled) { toggleBubble(it) }
                 SettingsToggleItem("Activar al decir Mimo", wakeEnabled) { enabled ->
                     if (!enabled) {
                         wakeEnabled = false
                         prefs.wakeWordEnabled = false
                         WakeWordService.stop(context)
-                        if (!prefs.bubbleEnabled) FloatingBubbleService.stop(context)
                     } else if (!Settings.canDrawOverlays(context)) {
-                        toast("Habilita mostrar sobre otras apps y después activa la voz")
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                        toast("Concede a Mimo el permiso para mostrar el panel sobre otras apps.")
+                        overlayPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                     } else {
-                        bubbleEnabled = false
-                        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                        wakePermissionLauncher.launch(permissions.toTypedArray())
+                        requestWakePermissions()
                     }
                 }
                 SettingsToggleItem("Permitir motor del sistema si no hay voz local (puede usar Internet)", allowSystemWake) {
@@ -307,7 +282,7 @@ fun SettingsScreen(
                         WakeWordService.stop(context)
                     }
                 }
-                Text("La escucha usa el micrófono y una notificación visible. Prefiere el motor local. Si autorizas la alternativa del sistema, el proveedor del teléfono puede procesar audio en Internet. El panel aparece al decir Mimo, se cierra con X o tras un minuto sin actividad.", modifier = Modifier.padding(16.dp))
+                Text("Di «Mimo» seguido de tu orden. El panel aparece y la orden se envía al terminar de hablar. Puedes cerrar el panel con X o esperar a que se oculte. La notificación permite detener la escucha. Si habilitas el motor del sistema, este puede procesar audio por Internet.", modifier = Modifier.padding(16.dp))
                 Text(wakeStatus, modifier = Modifier.padding(16.dp))
             }
 

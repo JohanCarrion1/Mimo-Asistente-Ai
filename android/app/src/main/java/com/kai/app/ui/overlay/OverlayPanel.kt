@@ -2,7 +2,6 @@ package com.kai.app.ui.overlay
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,75 +30,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kai.app.ui.components.buildMimoBlobPath
 import com.kai.app.ui.theme.KaiBlue
 
-/** Root overlay UI: either the tiny draggable bubble or the full panel. */
 @Composable
-fun OverlayRoot(
-    controller: OverlayController,
-    onDragBy: (dx: Float, dy: Float) -> Unit,
-    onDragEnd: () -> Unit,
-) {
-    val isOpen by controller.isOpen.collectAsState()
-    Box(Modifier.fillMaxSize()) {
-        if (isOpen) {
-            OverlayPanel(controller = controller, onClose = { controller.setOpen(false) })
-        } else {
-            OverlayBubble(
-                onDragBy = onDragBy,
-                onDragEnd = onDragEnd,
-                onTap = { controller.setOpen(true) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun OverlayBubble(
-    onDragBy: (dx: Float, dy: Float) -> Unit,
-    onDragEnd: () -> Unit,
-    onTap: () -> Unit,
-) {
-    var totalDrag by remember { mutableStateOf(Offset.Zero) }
-    var dragged by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = {
-                        totalDrag = Offset.Zero
-                        dragged = false
-                    },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        dragged = true
-                        totalDrag += amount
-                        onDragBy(amount.x, amount.y)
-                    },
-                    onDragEnd = {
-                        if (dragged) onDragEnd() else onTap()
-                    },
-                    onDragCancel = { dragged = false },
-                )
-            },
-    ) {
-        BubbleFace()
-    }
+fun OverlayRoot(controller: OverlayController) {
+    OverlayPanel(controller = controller, onClose = { controller.setOpen(false) })
 }
 
 /** The red→gold gradient bubble with the organic Mimo silhouette. */

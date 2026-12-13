@@ -1,12 +1,7 @@
 package com.kai.app.ui.overlay
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.core.app.ActivityCompat
 import com.kai.app.data.model.ChatRole
 import com.kai.app.data.model.ChatTurn
@@ -14,6 +9,8 @@ import com.kai.app.kaiContainer
 import com.kai.app.util.CommandResult
 import com.kai.app.util.DeviceCommands
 import com.kai.app.util.NativeActions
+import com.kai.app.voice.SpeechDictation
+import com.kai.app.voice.WakeWordService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,21 +42,28 @@ class OverlayController(private val appContext: Context) {
     private val _input = MutableStateFlow("")
     val input: StateFlow<String> = _input.asStateFlow()
 
-    private val _isListening = MutableStateFlow(false)
-    val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
+    private val dictation = SpeechDictation(appContext)
+    val isListening = dictation.isListening
 
     private val _isThinking = MutableStateFlow(false)
     val isThinking: StateFlow<Boolean> = _isThinking.asStateFlow()
+    private val _isControllingScreen = MutableStateFlow(false)
+    val isControllingScreen = _isControllingScreen.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var recognizer: SpeechRecognizer? = null
+    private var wakePreview = false
 
-    val bubbleX: Float get() = prefs.bubbleX
-    val bubbleY: Float get() = prefs.bubbleY
 
     fun setOpen(open: Boolean) {
-        if (!open) stopListening()
+        if (!open) {
+            dictation.cancel()
+            if (wakePreview) {
+                wakePreview = false
+                _input.value = ""
+                WakeWordService.cancelCommand()
+            }
+        }
         _isOpen.value = open
     }
 
@@ -68,19 +72,41 @@ class OverlayController(private val appContext: Context) {
     }
 
     fun submit() {
-        val text = _input.value.trim()
+        if (!isListening.value) submitText(_input.value, clearInput = true)
+    }
+
+    fun showWake(text: String, submit: Boolean) {
+        if (_isThinking.value || isListening.value) return
+        if (!_isOpen.value) {
+            wakePreview = true
+            setOpen(true)
+        }
+        if (submit) {
+            submitText(text, clearInput = wakePreview)
+            wakePreview = false
+        } else if (wakePreview) {
+            _input.value = text
+        }
+    }
+
+    fun dismissWakePreview() {
+        if (wakePreview) setOpen(false)
+    }
+
+    private fun submitText(input: String, clearInput: Boolean) {
+        val text = input.trim()
         if (text.isEmpty() || _isThinking.value) return
-        _input.value = ""
-        com.kai.app.voice.WakeWordService.pause()
+        if (clearInput) _input.value = ""
+        _isThinking.value = true
+        WakeWordService.pause(this)
         _messages.value = _messages.value + BubbleMsg(fromUser = true, text)
         scope.launch { run(text) }
     }
 
     private suspend fun run(text: String) {
-        _isThinking.value = true
         try {
             if (prefs.screenAgentEnabled) {
-                appendKai(appContext.kaiContainer.screenAgent.respond(text))
+                appendKai(appContext.kaiContainer.screenAgent.respond(text, history()) { _isControllingScreen.value = it })
                 return
             }
             when (val result = DeviceCommands.handle(text, appContext)) {
@@ -94,19 +120,20 @@ class OverlayController(private val appContext: Context) {
             appendKai(friendlyError(e))
         } finally {
             _isThinking.value = false
-            com.kai.app.voice.WakeWordService.resume()
+            WakeWordService.resume(this)
         }
     }
 
     private suspend fun askGemini(userText: String) {
-        val history = _messages.value.takeLast(10)
-            .map { ChatTurn(if (it.fromUser) ChatRole.USER else ChatRole.KAI, it.text) }
         try {
-            appendKai(gemini.askKai(userText, history))
+            appendKai(gemini.askKai(userText, history()))
         } catch (e: Exception) {
             appendKai(friendlyError(e))
         }
     }
+
+    private fun history(): List<ChatTurn> = _messages.value.dropLast(1).takeLast(10)
+        .map { ChatTurn(if (it.fromUser) ChatRole.USER else ChatRole.KAI, it.text) }
 
     private fun friendlyError(e: Exception): String = com.kai.app.data.ai.AiErrors.describe(e)
 
@@ -114,93 +141,21 @@ class OverlayController(private val appContext: Context) {
         _messages.value = _messages.value + BubbleMsg(fromUser = false, text)
     }
 
-    // --- Mic ---------------------------------------------------------------
-
     fun toggleMic() {
-        com.kai.app.voice.WakeWordService.pause()
-        if (_isListening.value) {
-            stopListening()
-        } else {
-            startListening()
-        }
-    }
-
-    private fun startListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            appendKai("El reconocimiento de voz no está disponible en este dispositivo.")
-            com.kai.app.voice.WakeWordService.resume()
-            return
-        }
+        if (_isThinking.value) return
         if (ActivityCompat.checkSelfPermission(appContext, android.Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            appendKai("Necesitas el permiso de micrófono. Ábrelo en Ajustes de Mimo.")
+            appendKai("Concede a Mimo el permiso de micrófono en Ajustes.")
             NativeActions.openAppPermissions(appContext)
-            com.kai.app.voice.WakeWordService.resume()
             return
         }
-        recognizer?.destroy()
-        val sr = SpeechRecognizer.createSpeechRecognizer(appContext)
-        recognizer = sr
-        sr.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                _isListening.value = true
-            }
-
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-            override fun onEndOfSpeech() {
-                _isListening.value = false
-            }
-
-            override fun onError(error: Int) {
-                stopListening()
-            }
-
-            override fun onResults(results: Bundle?) {
-                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { _input.value = it }
-                stopListening()
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.let { _input.value = it }
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        sr.startListening(intent)
-    }
-
-    fun stopListening() {
-        recognizer?.let {
-            runCatching { it.stopListening() }
-            runCatching { it.destroy() }
-        }
-        recognizer = null
-        _isListening.value = false
-        com.kai.app.voice.WakeWordService.resume()
-    }
-
-    // --- Position persistence ------------------------------------------------
-
-    fun onDragFinished(normX: Float, normY: Float) {
-        prefs.bubbleX = normX.coerceIn(0f, 1f)
-        prefs.bubbleY = normY.coerceIn(0f, 1f)
+        dictation.toggle(prefs.ttsLanguage, { submitText(it, clearInput = false) }, ::appendKai)
     }
 
     fun destroy() {
-        stopListening()
+        dictation.cancel()
         scope.cancel()
+        WakeWordService.resume(this)
     }
 }

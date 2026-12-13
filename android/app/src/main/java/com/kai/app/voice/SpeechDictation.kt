@@ -1,0 +1,120 @@
+package com.kai.app.voice
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Owns a single microphone session and delivers its final transcript at most once. */
+class SpeechDictation(private val context: Context) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val listening = MutableStateFlow(false)
+    val isListening = listening.asStateFlow()
+    private var recognizer: SpeechRecognizer? = null
+    private var completionTimeout: Runnable? = null
+
+    fun toggle(language: String?, onText: (String) -> Unit, onError: (String) -> Unit) {
+        val active = recognizer
+        if (active != null) {
+            runCatching { active.stopListening() }.onFailure {
+                close(active, cancel = true)
+                onError("No se pudo terminar el dictado.")
+            }
+            return
+        }
+
+        val systemAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+        val useLocal = !systemAvailable && WakeWordService.localAvailable(context)
+        if (!systemAvailable && !useLocal) {
+            onError("El reconocimiento de voz no está disponible en este teléfono.")
+            return
+        }
+        val session = runCatching {
+            if (useLocal && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            else SpeechRecognizer.createSpeechRecognizer(context)
+        }.getOrElse {
+            onError("No se pudo iniciar el micrófono.")
+            return
+        }
+
+        WakeWordService.pause(this)
+        recognizer = session
+        listening.value = true
+        fun finishWithError(message: String) {
+            if (recognizer !== session) return
+            close(session, cancel = true)
+            onError(message)
+        }
+
+        session.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle?) {
+                if (recognizer !== session) return
+                val text = results.transcript()
+                close(session, cancel = false)
+                if (text.isEmpty()) onError("No te escuché. Inténtalo de nuevo.")
+                else onText(text)
+            }
+
+            override fun onError(error: Int) {
+                finishWithError(when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No te escuché. Inténtalo de nuevo."
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El micrófono está ocupado. Inténtalo de nuevo."
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                        "El idioma de dictado no está disponible en el motor de voz."
+                    else -> "No se pudo completar el dictado."
+                })
+            }
+
+            override fun onEndOfSpeech() {
+                if (recognizer !== session) return
+                completionTimeout?.let(handler::removeCallbacks)
+                completionTimeout = Runnable { finishWithError("El motor de voz no devolvió el dictado.") }.also {
+                    handler.postDelayed(it, 8_000)
+                }
+            }
+
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        runCatching { session.startListening(speechIntent(language, useLocal, partial = false)) }.onFailure {
+            finishWithError("No se pudo iniciar el micrófono.")
+        }
+    }
+
+    fun cancel() {
+        recognizer?.let { close(it, cancel = true) }
+    }
+
+    private fun close(session: SpeechRecognizer, cancel: Boolean) {
+        recognizer = null
+        completionTimeout?.let(handler::removeCallbacks)
+        completionTimeout = null
+        listening.value = false
+        if (cancel) runCatching { session.cancel() }
+        runCatching { session.destroy() }
+        WakeWordService.resume(this)
+    }
+}
+
+internal fun Bundle?.transcript(): String = this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+    ?.firstOrNull()?.trim().orEmpty()
+
+internal fun speechIntent(language: String?, local: Boolean, partial: Boolean): Intent =
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language ?: "es-ES")
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
+        if (local) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+    }

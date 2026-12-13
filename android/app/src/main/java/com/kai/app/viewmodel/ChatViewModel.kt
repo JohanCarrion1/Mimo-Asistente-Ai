@@ -8,6 +8,7 @@ import com.kai.app.data.model.ChatRole
 import com.kai.app.data.model.ChatTurn
 import com.kai.app.kaiContainer
 import com.kai.app.util.Haptics
+import com.kai.app.voice.WakeWordService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +54,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val message = text.trim()
         if (message.isEmpty() || _isThinking.value) return
         _isThinking.value = true
+        WakeWordService.pause(this)
         if (prefs.hapticsEnabled) Haptics.tick(getApplication())
 
         currentTask = viewModelScope.launch {
@@ -76,8 +78,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // A storage failure must not leave the send button permanently disabled.
             } finally {
                 _isThinking.value = false
+                WakeWordService.resume(this@ChatViewModel)
             }
         }
+    }
+
+    override fun onCleared() {
+        WakeWordService.resume(this)
+        super.onCleared()
     }
 
     fun stopTask() {

@@ -61,39 +61,24 @@ de éxito. La confirmación por paso se conserva.
 
 ## Activación por voz y panel temporal
 
-La burbuja permanente queda apagada por defecto también al actualizar desde
-versiones antiguas. Se puede habilitar manualmente como opción independiente.
-Para invocar el panel con la voz, abrir Ajustes, conceder mostrar sobre otras
-apps y activar «Activar al decir Mimo (voz local)». Se solicitan micrófono y,
-desde Android 13, notificaciones. Funciona únicamente si Android 12 o posterior
-y un motor de reconocimiento local están disponibles; no se sustituye por
-un reconocedor de voz en la nube. Puede requerir descargar español desde los
-ajustes del motor del teléfono. La pantalla de Ajustes informa del estado.
+En Android, activa «Activar al decir Mimo» desde Ajustes. Android solicita
+permiso para mostrar el panel sobre otras apps, acceso al micrófono y, desde
+Android 13, permiso de notificaciones. La escucha usa un servicio de
+micrófono en primer plano con la acción «Detener» en su notificación.
 
-La escucha utiliza un servicio de micrófono en primer plano y una notificación
-con «Detener». El audio se entrega al reconocedor local del sistema; Mimo no
-guarda grabaciones para detectar la palabra. El texto de la petición después
-de «Mimo» se envía al proveedor de IA al terminar el reconocimiento. La palabra
-sola abre el panel y deja 12 segundos para dictar una petición. El panel se
-cierra con X y se oculta tras un minuto de inactividad; no deja un icono
-flotante salvo que el usuario haya habilitado esa otra opción.
+Di «Mimo, abre la música» en una sola frase o di «Mimo» y luego dicta la
+orden. El panel aparece al detectar la frase y el texto definitivo se envía al
+terminar de hablar. Si dices solo «Mimo», tienes 12 segundos para dictar la
+orden. El panel se cierra con X o después de 15 segundos sin actividad.
 
-Android y el motor pueden interrumpir la escucha; se detiene tras errores
-repetidos, informa de indisponibilidad y se puede reactivar desde la app.
-No es un detector de hotword integrado en el hardware ni se ha medido su
-precisión en el teléfono del usuario. Durante el dictado manual o una tarea
-se pausa para evitar dos reconocedores simultáneos.
+El botón de micrófono del chat y del panel envía el dictado automáticamente
+al terminar de hablar. Mimo pausa la escucha de la palabra durante el dictado
+manual o mientras procesa la orden.
 
-### Alternativa de compatibilidad del motor del sistema
-
-Si no hay reconocimiento local, la opción independiente «Permitir motor del
-sistema si no hay voz local (puede usar Internet)» permite usar el reconocedor
-instalado del teléfono. Está apagada por defecto. Ese proveedor puede procesar
-audio por Internet, según sus condiciones; EXTRA_PREFER_OFFLINE es una
-preferencia, no una garantía, en este modo. La notificación y el estado distinguen
-voz local de motor del sistema. Con un motor local disponible se sigue usando
-la API de reconocimiento local. Sin ninguno de los dos motores no se activa
-la escucha. La opción de activación se llama ahora «Activar al decir Mimo».
+La activación prefiere el reconocimiento en el dispositivo. Si tu teléfono no
+ofrece un motor local compatible, puedes habilitar el motor del sistema desde
+Ajustes. Ese motor puede procesar audio por Internet. Android puede
+interrumpir la escucha en segundo plano. Abre Mimo para reactivarla si sucede.
 
 ## Confirmaciones y herramientas directas
 

@@ -23,7 +23,6 @@ class ChatStartupTest {
     private val prepare = object : ExternalResource() {
         override fun before() {
             val app = RuntimeEnvironment.getApplication() as KaiApplication
-            app.container.prefs.bubbleEnabled = false
             val prefs = app.container.prefs
             prefs.saveVerifiedAiProfile(prefs.aiProfile().copy(key = "test-key"))
             prefs.onboardingDone = true

@@ -81,7 +81,7 @@ class ScreenAccessService : AccessibilityService() {
     suspend fun observeSettled(): String {
         var previous = observe()
         repeat(6) {
-            delay(250)
+            delay(180)
             val current = observe()
             if (current == previous && current != UNAVAILABLE) return current
             previous = current

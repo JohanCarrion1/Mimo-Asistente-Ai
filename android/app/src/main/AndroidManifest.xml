@@ -43,6 +43,12 @@
     <!-- Open apps by name -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".KaiApplication"
         android:allowBackup="true"
@@ -75,13 +81,13 @@
             android:theme="@style/Theme.Kai"
             android:excludeFromRecents="true" />
 
-        <!-- Always-visible Bixby-style bubble over other apps. -->
+        <!-- Temporary overlay opened only by the wake phrase. -->
         <service
             android:name=".ui.overlay.FloatingBubbleService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled visible floating assistant for chat and supervised screen tasks" />
+                android:value="Temporary panel for explicit voice commands" />
         </service>
 
         <!-- Captures and saves a screenshot once a MediaProjection is granted. -->

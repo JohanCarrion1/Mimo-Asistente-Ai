@@ -18,12 +18,13 @@ import org.robolectric.shadows.ShadowSettings
 @RunWith(RobolectricTestRunner::class)
 @Config(application = KaiApplication::class, sdk = [28])
 class FloatingBubbleStartupTest {
-    @Test fun floatingComposeViewHasOwnersBeforeItIsAttached() {
-        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.bubbleEnabled = true
+    @Test fun voiceActivationAttachesPanelWithComposeOwners() {
+        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.wakeWordEnabled = true
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
         try {
             controller.startCommand(0, 1)
+            assertTrue(FloatingBubbleService.showWake("consulta", submit = false))
             shadowOf(Looper.getMainLooper()).idle()
             val service = controller.get()
             val field = FloatingBubbleService::class.java.getDeclaredField("overlayView").apply { isAccessible = true }
@@ -32,6 +33,10 @@ class FloatingBubbleStartupTest {
             assertSame(service, view!!.findViewTreeLifecycleOwner())
             assertSame(service, view.findViewTreeSavedStateRegistryOwner())
             assertSame(service, view.findViewTreeViewModelStoreOwner())
+            assertEquals(android.view.View.VISIBLE, view.visibility)
+            FloatingBubbleService.dismissWakePreview()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(android.view.View.INVISIBLE, view.visibility)
         } finally {
             controller.destroy()
             ShadowSettings.setCanDrawOverlays(false)
@@ -39,7 +44,7 @@ class FloatingBubbleStartupTest {
         }
     }
     @Test fun serviceDoesNotAddAnOverlayByDefault() {
-        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.bubbleEnabled = false
+        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.wakeWordEnabled = true
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
         try {

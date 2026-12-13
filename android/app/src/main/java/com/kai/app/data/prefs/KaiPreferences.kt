@@ -177,11 +177,6 @@ class KaiPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_CONVERSATION, -1L)
         set(value) = prefs.edit { putLong(KEY_LAST_CONVERSATION, value) }
 
-    /** Floating Bixby-style bubble: enabled flag + normalized anchor position. */
-    var bubbleEnabled: Boolean
-        get() = prefs.getBoolean("bubble_always_visible_opt_in_v2", false)
-        set(value) = prefs.edit { putBoolean("bubble_always_visible_opt_in_v2", value) }
-
     var allowSystemWakeRecognition: Boolean
         get() = prefs.getBoolean("wake_allow_system_recognizer", false)
         set(value) = prefs.edit { putBoolean("wake_allow_system_recognizer", value) }
@@ -189,19 +184,6 @@ class KaiPreferences(context: Context) {
     var wakeWordEnabled: Boolean
         get() = prefs.getBoolean("wake_word_enabled", false)
         set(value) = prefs.edit { putBoolean("wake_word_enabled", value) }
-
-    var bubbleX: Float
-        get() = prefs.getFloat(KEY_BUBBLE_X, DEFAULT_BUBBLE_X)
-        set(value) = prefs.edit { putFloat(KEY_BUBBLE_X, value.coerceIn(0f, 1f)) }
-
-    var bubbleY: Float
-        get() = prefs.getFloat(KEY_BUBBLE_Y, DEFAULT_BUBBLE_Y)
-        set(value) = prefs.edit { putFloat(KEY_BUBBLE_Y, value.coerceIn(0f, 1f)) }
-
-    /** Set once the user has been asked for the overlay permission. */
-    var overlayPermissionPrompted: Boolean
-        get() = prefs.getBoolean(KEY_OVERLAY_PERMISSION_PROMPTED, false)
-        set(value) = prefs.edit { putBoolean(KEY_OVERLAY_PERMISSION_PROMPTED, value) }
 
     var userName: String?
         get() = prefs.getString(KEY_USER_NAME, null)
@@ -226,16 +208,10 @@ class KaiPreferences(context: Context) {
         private const val KEY_TTS_LANGUAGE = "kai_tts_language"
         private const val KEY_TTS_PITCH = "kai_tts_pitch"
         private const val KEY_SIDE_BUTTON = "kai_side_button"
-        private const val KEY_BUBBLE_ENABLED = "kai_bubble_enabled"
-        private const val KEY_BUBBLE_X = "kai_bubble_x"
-        private const val KEY_BUBBLE_Y = "kai_bubble_y"
-        private const val KEY_OVERLAY_PERMISSION_PROMPTED = "kai_overlay_permission_prompted"
 
         const val DEFAULT_MODEL = GeminiService.MODEL
         const val DEFAULT_TEMPERATURE = 0.8f
 
-        const val DEFAULT_BUBBLE_X = 0.85f
-        const val DEFAULT_BUBBLE_Y = 0.45f
     }
 }
 

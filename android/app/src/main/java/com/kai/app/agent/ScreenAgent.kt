@@ -11,7 +11,11 @@ import kotlinx.coroutines.sync.Mutex
 /** A model chooses each step from live accessibility observations, not user command templates. */
 class ScreenAgent(private val context: Context) {
     private val lock = Mutex()
-    suspend fun respond(task: String, history: List<ChatTurn> = emptyList()): String {
+    suspend fun respond(
+        task: String,
+        history: List<ChatTurn> = emptyList(),
+        onScreenWork: (Boolean) -> Unit = {},
+    ): String {
         val container = context.kaiContainer
         if (!lock.tryLock()) return "Ya estoy realizando una tarea. Detén o termina esa tarea antes de iniciar otra."
         try {
@@ -38,6 +42,7 @@ class ScreenAgent(private val context: Context) {
             if (!container.prefs.screenAgentEnabled || service == null) {
                 return "Para usar otras apps, habilita Control de pantalla en Ajustes y activa Mimo en Accesibilidad."
             }
+            onScreenWork(true)
             val appDirectory = AgentApps(context)
             val apps = appDirectory.launchable()
             val appList = apps.entries.take(200).joinToString("\n") { (pkg, label) -> "$label: $pkg" }
@@ -47,11 +52,14 @@ class ScreenAgent(private val context: Context) {
             var failures = 0
             var unchanged = 0
             var draft = ""
+            var settledAfterAction: String? = null
             repeat(30) {
                 if (!container.prefs.screenAgentEnabled) return "Agente desactivado; tarea detenida."
                 if (SystemClock.elapsedRealtime() > deadline) return "Detuve la tarea por tiempo máximo. $progress"
                 if (ScreenAccessService.active !== service) return "Se desactivó el control de pantalla; tarea detenida."
-                val snapshot = service.observeSettled()
+                val previous = settledAfterAction
+                settledAfterAction = null
+                val snapshot = if (previous != null && service.observe() == previous) previous else service.observeSettled()
                 when (snapshot) {
                     ScreenAccessService.GAME -> return "Mimo no controla juegos. Sal del juego y vuelve a pedir la tarea."
                     ScreenAccessService.PROTECTED -> return "Completa esta pantalla manualmente y vuelve a pedir la tarea."
@@ -123,6 +131,7 @@ class ScreenAgent(private val context: Context) {
                 val succeeded = service.act(action, node, value)
                 progress.append("$action: ${if (succeeded) "interacción aceptada; comprobar resultado en la siguiente observación" else "falló; replantear"}\n")
                 val after = service.observeSettled()
+                settledAfterAction = after
                 if (succeeded && action == "type") draft = value
                 if (succeeded && action == "open") draft = ""
                 if (succeeded && needsConfirmation && action in setOf("click", "enter") && after == snapshot) {
@@ -135,7 +144,10 @@ class ScreenAgent(private val context: Context) {
                 if (progress.length > 10000) progress.delete(0, progress.length - 8000)
             }
             return "Detuve la tarea tras 30 pasos. No pude verificar que se completara."
-        } finally { lock.unlock() }
+        } finally {
+            onScreenWork(false)
+            lock.unlock()
+        }
     }
     companion object {
         private val ROUTER = """

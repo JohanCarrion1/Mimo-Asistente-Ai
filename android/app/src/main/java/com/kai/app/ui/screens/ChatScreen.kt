@@ -4,10 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +24,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.kai.app.voice.SpeechDictation
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -124,7 +125,6 @@ fun ChatScreen(
         if (count > 0) chatListState.animateScrollToItem(count - 1)
     }
     var input by rememberSaveable { mutableStateOf("") }
-    var listening by remember { mutableStateOf(false) }
     var showAlarmPicker by rememberSaveable { mutableStateOf(false) }
     var showSearchDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -140,77 +140,14 @@ fun ChatScreen(
         input = ""
     }
 
-    // ---- Speech recognition (platform SpeechRecognizer API) ----
-    val recognizer = remember {
-        SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
-    }
-    DisposableEffect(Unit) {
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {
-                listening = false
-            }
-
-            override fun onError(error: Int) {
-                listening = false
-                com.kai.app.voice.WakeWordService.resume()
-                val msg = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                        -> "No te escuché, intenta de nuevo"
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El micrófono está ocupado"
-                    else -> "No pude escuchar. Reintenta."
-                }
-                toast(msg)
-            }
-
-            override fun onResults(results: Bundle?) {
-                listening = false
-                com.kai.app.voice.WakeWordService.resume()
-                val text = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                if (text.isNullOrBlank()) toast("No te escuché, intenta de nuevo")
-                else input = text
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        onDispose {
-            recognizer.destroy()
-            com.kai.app.voice.WakeWordService.resume()
-        }
-    }
+    val dictation = remember(context.applicationContext) { SpeechDictation(context.applicationContext) }
+    val listening by dictation.isListening.collectAsStateWithLifecycle()
+    val sendDictation by rememberUpdatedState<(String) -> Unit>({ text -> send(text) })
+    DisposableEffect(dictation) { onDispose { dictation.cancel() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { dictation.cancel() }
 
     fun startSpeech() {
-        if (listening) {
-            recognizer.stopListening()
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            toast("Reconocimiento de voz no disponible en este equipo")
-            return
-        }
-        com.kai.app.voice.WakeWordService.pause()
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                container.prefs.ttsLanguage ?: java.util.Locale.getDefault().toLanguageTag(),
-            )
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        listening = true
-        runCatching { recognizer.startListening(intent) }.onFailure {
-            listening = false
-            com.kai.app.voice.WakeWordService.resume()
-            toast("No se pudo iniciar el micrófono")
-        }
+        if (!isThinking) dictation.toggle(container.prefs.ttsLanguage, { sendDictation(it) }, ::toast)
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -368,6 +305,7 @@ fun ChatScreen(
 
             InputBar(
                 busy = isThinking,
+                listening = listening,
                 value = input,
                 onValueChange = { input = it },
                 onSend = { send(input) },
@@ -550,6 +488,7 @@ private fun ThinkingBubble() {
 @Composable
 private fun InputBar(
     busy: Boolean,
+    listening: Boolean,
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -588,7 +527,7 @@ private fun InputBar(
                         textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
                         cursorBrush = SolidColor(KaiBlue),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { onSend() }),
+                        keyboardActions = KeyboardActions(onSend = { if (!listening) onSend() }),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 12.dp),
@@ -597,13 +536,21 @@ private fun InputBar(
 
                 IconButton(
                     enabled = !busy,
-                    onClick = { if (value.isBlank()) onVoice() else onSend() },
+                    onClick = { if (listening || value.isBlank()) onVoice() else onSend() },
                     modifier = Modifier.size(44.dp).background(KaiBlue, CircleShape),
                 ) {
                     if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                     else Icon(
-                        imageVector = if (value.isBlank()) Icons.Filled.Mic else Icons.Filled.Send,
-                        contentDescription = if (value.isBlank()) "Micrófono" else "Enviar",
+                        imageVector = when {
+                            listening -> Icons.Filled.Stop
+                            value.isBlank() -> Icons.Filled.Mic
+                            else -> Icons.Filled.Send
+                        },
+                        contentDescription = when {
+                            listening -> "Terminar dictado"
+                            value.isBlank() -> "Micrófono"
+                            else -> "Enviar"
+                        },
                         tint = Color.White,
                     )
                 }
