@@ -240,14 +240,14 @@ object DeviceCommands {
     }
 
     private fun launchPackage(context: Context, pkg: String, name: String): CommandResult {
-        if (com.kai.app.agent.AgentApps(context).isGame(packageName)) {
+        if (com.kai.app.agent.AgentApps(context).isGame(pkg)) {
             return CommandResult.Reply("Mimo excluye los juegos.")
         }
         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
         return if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(launch) }
-            CommandResult.Reply("Abriendo $name")
+            val opened = runCatching { context.startActivity(launch) }.isSuccess
+            CommandResult.Reply(if (opened) "Abriendo $name" else "Android no pudo abrir $name.")
         } else {
             CommandResult.Reply("No encontré la app «$name». ¿Está instalada?")
         }
