@@ -2,7 +2,7 @@ name: Descargar Mimo
 
 on:
   push:
-    branches: [codex/mimo-stability, codex/mimo-configuracion-y-acciones, main]
+    branches: [codex/mimo-stability, main]
   workflow_dispatch:
 
 permissions:
