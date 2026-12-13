@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { MIMO_ORIGINAL_CERTIFICATE } from '../scripts/apk-signature.ts';
 
-const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD', 'ANDROID_SIGNING_CERT_SHA256'];
-test('signing validates key continuity, blocks a wrong fingerprint, and never publishes temporary keys', () => {
+const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
+test('publishing rejects a different keystore, even if its own certificate is supplied', () => {
   const directory = mkdtempSync(join(tmpdir(), 'mimo-signing-test-'));
   const envFile = join(directory, 'env');
   const outputFile = join(directory, 'output');
@@ -22,14 +23,14 @@ test('signing validates key continuity, blocks a wrong fingerprint, and never pu
       ANDROID_KEYSTORE_PASSWORD: values.MIMO_SIGNING_STORE_PASSWORD,
       ANDROID_KEY_ALIAS: values.MIMO_SIGNING_KEY_ALIAS,
       ANDROID_KEY_PASSWORD: values.MIMO_SIGNING_KEY_PASSWORD,
-      ANDROID_SIGNING_CERT_SHA256: values.MIMO_SIGNING_CERT_SHA256,
     };
     writeFileSync(outputFile, '');
     assert.equal(run({ ANDROID_KEY_ALIAS: 'incomplete' }).status, 1);
-    assert.equal(run({ ...permanent, ANDROID_SIGNING_CERT_SHA256: '0'.repeat(64) }).status, 1);
+    const result = run({ ...permanent, ANDROID_SIGNING_CERT_SHA256: values.MIMO_SIGNING_CERT_SHA256 });
+    assert.notEqual(values.MIMO_SIGNING_CERT_SHA256, MIMO_ORIGINAL_CERTIFICATE);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /firma no coincide/);
     assert.equal(readFileSync(outputFile, 'utf8'), '');
-    assert.equal(run(permanent).status, 0);
-    assert.equal(readFileSync(outputFile, 'utf8').trim(), 'publishable=true');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

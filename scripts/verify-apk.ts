@@ -1,7 +1,7 @@
 import { readdirSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { verifyCertificate } from './apk-signature.ts';
+import { MIMO_APPLICATION_ID, verifyCertificate, verifyMimoUpdate } from './apk-signature.ts';
 
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
 if (!sdk) throw new Error('Falta Android SDK');
@@ -15,14 +15,17 @@ function run(command: string, args: string[]) {
 }
 const info = run(join(sdk, 'build-tools', tools, 'aapt'), ['dump', 'badging', apk]);
 const pkg = /^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'/m.exec(info);
-if (!pkg || pkg[1] !== (process.env.MIMO_EXPECTED_PACKAGE || 'com.kai.app') || pkg[2] !== process.env.MIMO_VERSION_CODE || pkg[3] !== process.env.MIMO_VERSION_NAME) {
+if (!pkg || pkg[1] !== MIMO_APPLICATION_ID || pkg[2] !== process.env.MIMO_VERSION_CODE || pkg[3] !== process.env.MIMO_VERSION_NAME) {
   throw new Error('El APK no tiene el paquete o la versión esperados');
 }
 const signature = run(join(sdk, 'build-tools', tools, 'apksigner'), ['verify', '--verbose', '--print-certs', apk]);
-const fingerprint = verifyCertificate(signature, process.env.MIMO_SIGNING_CERT_SHA256 || '');
-if (process.env.MIMO_PUBLISHABLE === 'true') {
+const publishable = process.env.MIMO_PUBLISHABLE === 'true';
+const fingerprint = publishable
+  ? verifyMimoUpdate(signature, pkg[1], Number(pkg[2]))
+  : verifyCertificate(signature, process.env.MIMO_SIGNING_CERT_SHA256 || '');
+if (publishable) {
   mkdirSync('dist-android', { recursive: true });
-  copyFileSync(apk, `dist-android/${process.env.MIMO_APK_PREFIX || 'Mimo'}-${pkg[3]}.apk`);
+  copyFileSync(apk, `dist-android/Mimo-${pkg[3]}.apk`);
   writeFileSync('dist-android/version.json', JSON.stringify({ applicationId: pkg[1], versionCode: Number(pkg[2]), versionName: pkg[3], certificateSha256: fingerprint }, null, 2));
 }
 console.log(`APK verificado: Mimo ${pkg[3]} (${pkg[2]}), firma ${fingerprint}`);

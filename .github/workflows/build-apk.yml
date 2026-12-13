@@ -53,7 +53,6 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: node scripts/prepare-signing.ts
 
       - name: Compilar APK debug
@@ -76,19 +75,6 @@ jobs:
           path: dist-android/
           if-no-files-found: error
 
-      - name: Compilar APK de pruebas independiente
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.signing.outputs.publishable != 'true'
-        working-directory: android
-        run: gradle assembleDebug -PmimoPreview=true -PallowEphemeralDebugSigning=true --console=plain
-
-      - name: Subir APK de pruebas independiente
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.signing.outputs.publishable != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mimo-Pruebas-${{ env.MIMO_VERSION_NAME }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-
       - name: Informar resultado
         env:
           PUBLISHABLE: ${{ steps.signing.outputs.publishable }}
@@ -98,7 +84,7 @@ jobs:
             echo "APK verificado y firmado con la identidad permanente configurada." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Validación correcta; actualización pendiente de la clave original" >> "$GITHUB_STEP_SUMMARY"
-            echo "La actualización de una instalación anterior requiere la clave permanente. Si se generó Mimo Pruebas, utiliza el paquete de pruebas independiente." >> "$GITHUB_STEP_SUMMARY"
+            echo "La compilación pasó las pruebas. La publicación del APK espera la clave de firma original de Mimo." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Eliminar clave del runner

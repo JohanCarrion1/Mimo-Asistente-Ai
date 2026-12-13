@@ -2,10 +2,11 @@ import { appendFileSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { MIMO_ORIGINAL_CERTIFICATE } from './apk-signature.ts';
 
-const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD', 'ANDROID_SIGNING_CERT_SHA256'];
+const fields = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
 const provided = fields.filter(key => process.env[key]);
-if (provided.length > 0 && provided.length !== fields.length) throw new Error('Configuración de firma incompleta: se necesitan el keystore, sus contraseñas, el alias y la huella SHA-256 original.');
+if (provided.length > 0 && provided.length !== fields.length) throw new Error('Configuración de firma incompleta: se necesitan el keystore, sus contraseñas y el alias.');
 const publishable = provided.length === fields.length;
 const directory = process.env.RUNNER_TEMP;
 if (!directory || !process.env.GITHUB_ENV || !process.env.GITHUB_OUTPUT) throw new Error('Falta el entorno de GitHub Actions');
@@ -34,7 +35,7 @@ if (publishable) {
 chmodSync(file, 0o600);
 const certificate = keytool(['-exportcert', '-keystore', file, '-storepass:env', 'MIMO_STORE_PASSWORD', '-alias', alias]);
 const fingerprint = createHash('sha256').update(certificate).digest('hex').toUpperCase();
-if (publishable && fingerprint !== process.env.ANDROID_SIGNING_CERT_SHA256!.replace(/[:\s]/g, '').toUpperCase()) {
+if (publishable && fingerprint !== MIMO_ORIGINAL_CERTIFICATE) {
   throw new Error('La firma no coincide con la huella SHA-256 esperada. Se bloquea la generación de una actualización incompatible.');
 }
 // Validate the private key too; exporting a certificate alone does not prove it is usable.
