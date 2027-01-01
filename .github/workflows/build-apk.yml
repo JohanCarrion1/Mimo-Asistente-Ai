@@ -53,7 +53,21 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: node scripts/prepare-signing.ts
 
+      - name: Compilar APK sin firma para firma local
+        if: steps.signing.outputs.publishable == 'false'
+        working-directory: android
+        run: gradle :app:assembleRelease --console=plain
+
+      - name: Guardar solo el APK sin firma
+        if: steps.signing.outputs.publishable == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mimo-${{ env.MIMO_VERSION_NAME }}-sin-firma
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
       - name: Compilar APK debug
+        if: steps.signing.outputs.publishable == 'true' 
         run: |
           set -o pipefail
           cd android
@@ -61,6 +75,7 @@ jobs:
           gradle assembleDebug --console=plain 2>&1 | tee ../gradle-output.txt
 
       - name: Verificar paquete, versión y firma del APK
+        if: steps.signing.outputs.publishable == 'true'
         env:
           MIMO_PUBLISHABLE: ${{ steps.signing.outputs.publishable }}
         run: node scripts/verify-apk.ts
@@ -82,7 +97,7 @@ jobs:
             echo "APK verificado y firmado con la identidad permanente configurada." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Validación correcta; actualización pendiente de la clave original" >> "$GITHUB_STEP_SUMMARY"
-            echo "La compilación pasó las pruebas. Configura la clave permanente de Mimo 1.2 para publicar una actualización." >> "$GITHUB_STEP_SUMMARY"
+            echo "APK sin firma disponible para firma local. Configura la clave permanente de Mimo 1.2 para publicar una actualización." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Eliminar clave del runner
