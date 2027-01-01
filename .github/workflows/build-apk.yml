@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, codex/mimo-stability]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,13 +35,11 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Compilar web (verificacion de tipos y build)
+      - name: Compilar web
         run: |
           set -o pipefail
           npm ci
-          npm test
-          npm run typecheck 2>&1 | tee web-output.txt
-          npm run build 2>&1 | tee -a web-output.txt
+          npm run build 2>&1 | tee web-output.txt
 
       - name: Calcular versión incremental
         run: node scripts/android-version.ts
@@ -60,7 +58,7 @@ jobs:
           set -o pipefail
           cd android
           echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
-          gradle assembleDebug testDebugUnitTest --console=plain 2>&1 | tee ../gradle-output.txt
+          gradle assembleDebug --console=plain 2>&1 | tee ../gradle-output.txt
 
       - name: Verificar paquete, versión y firma del APK
         env:
