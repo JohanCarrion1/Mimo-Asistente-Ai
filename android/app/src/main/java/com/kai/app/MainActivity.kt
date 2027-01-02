@@ -1,7 +1,6 @@
 package com.kai.app
 
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,24 +29,6 @@ class MainActivity : ComponentActivity() {
                     KaiNavHost()
                 }
             }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        maybeStartWake()
-    }
-
-    private fun maybeStartWake() {
-        val prefs = application.kaiContainer.prefs
-        if (prefs.wakeWordEnabled && Settings.canDrawOverlays(this) &&
-            com.kai.app.voice.WakeWordService.supported(this, prefs.allowSystemWakeRecognition) &&
-            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            (android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(
-                this, android.Manifest.permission.POST_NOTIFICATIONS,
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-        ) {
-            runCatching { com.kai.app.voice.WakeWordService.start(this) }
         }
     }
 }

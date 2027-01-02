@@ -13,6 +13,8 @@ class WakePhraseTest {
     @Test fun acceptsSplitTranscriptionAndAccents() {
         assertEquals(WakePhrase(true, "busca una canción"), WakePhrase.parse("mi mo busca una canción"))
         assertTrue(WakePhrase.parse("Mimó").detected)
+        assertEquals(WakePhrase(true, "Abre Fotos"), WakePhrase.parse("¿Oye, Mimo? Abre Fotos"))
+        assertEquals(WakePhrase(true, "Abre Fotos"), WakePhrase.parse("¿Hey, mi mo? Abre Fotos"))
     }
     @Test fun ignoresOtherWordsAndSpeechWithoutTheWakeName() {
         for (text in listOf("mimosa", "mimos", "abrir correo", "necesito mimo", "")) assertFalse(text, WakePhrase.parse(text).detected)

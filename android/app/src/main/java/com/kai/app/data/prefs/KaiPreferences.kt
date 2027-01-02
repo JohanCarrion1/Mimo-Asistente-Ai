@@ -189,10 +189,6 @@ class KaiPreferences(context: Context) {
         get() = prefs.getString("wake_system_language", null)
         set(value) = prefs.edit { putString("wake_system_language", value) }
 
-    var wakeWordEnabled: Boolean
-        get() = prefs.getBoolean("wake_word_enabled", false)
-        set(value) = prefs.edit { putBoolean("wake_word_enabled", value) }
-
     var userName: String?
         get() = prefs.getString(KEY_USER_NAME, null)
         set(value) = prefs.edit { if (value == null) remove(KEY_USER_NAME) else putString(KEY_USER_NAME, value) }

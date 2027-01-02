@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -13,12 +14,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -37,7 +41,11 @@ class WakeWordService : Service() {
         private const val CHANNEL = "mimo_wake_word"
         private const val STOP = "com.kai.app.STOP_WAKE"
         private const val USE_SYSTEM = "com.kai.app.WAKE_SYSTEM"
+        private const val LISTEN_WINDOW_MS = 30_000L
+        private const val COMMAND_WINDOW_MS = 12_000L
         private var active: WakeWordService? = null
+        private val _listening = MutableStateFlow(false)
+        val listening = _listening.asStateFlow()
         private val microphoneHolds = mutableSetOf<Any>()
         private val _status = MutableStateFlow("Desactivado")
         val status = _status.asStateFlow()
@@ -59,19 +67,34 @@ class WakeWordService : Service() {
             else "Android no tiene un servicio de reconocimiento de voz habilitado."
         }
 
-        /** Called from the visible activity so Android can start both foreground services. */
+        /** A wake session starts only from a visible control and never survives process death. */
         fun start(context: Context, useSystem: Boolean = false) {
-            if (active?.started == true && !useSystem) return
+            if (_listening.value) return
+            _listening.value = true
             _recovery.value = null
             _status.value = "Preparando la escucha en español…"
-            FloatingBubbleService.start(context)
-            ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java).apply {
-                if (useSystem) action = USE_SYSTEM
-            })
+            try {
+                FloatingBubbleService.start(context)
+                ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java).apply {
+                    if (useSystem) action = USE_SYSTEM
+                })
+            } catch (_: Exception) {
+                stop(context)
+                _status.value = "Android no pudo iniciar la escucha. El micrófono está apagado."
+            }
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, WakeWordService::class.java))
+        fun stop(context: Context, keepPanel: Boolean = false) {
+            if (!_listening.value) return
+            val service = active
+            if (service != null) {
+                service.finish("Escucha detenida. Micrófono apagado.", keepPanel)
+            } else {
+                _listening.value = false
+                _status.value = "Escucha detenida. Micrófono apagado."
+                context.stopService(Intent(context, WakeWordService::class.java))
+                if (!keepPanel) FloatingBubbleService.stop(context)
+            }
         }
 
         fun revokeSystemFallback() {
@@ -91,7 +114,9 @@ class WakeWordService : Service() {
         }
 
         fun cancelCommand() {
-            active?.cancelPendingUtterance()
+            active?.let {
+                if (it.started) it.finish("Panel cerrado. Micrófono apagado.")
+            }
         }
     }
 
@@ -107,13 +132,21 @@ class WakeWordService : Service() {
     private var systemEngine: ComponentName? = null
     private var downloadableSpanish: String? = null
     private var probing = false
+    private var deadline = 0L
+    private var keepPanelAfterStop = false
+    private var screenReceiverRegistered = false
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF && started) {
+                finish("Pantalla apagada. Micrófono apagado.")
+            }
+        }
+    }
     private val probeTimeout = Runnable { finishProbe() }
     private val startupTimeout = Runnable { recognitionError(SpeechRecognizer.ERROR_CLIENT) }
     private val restart = Runnable { listen() }
     private val expire = Runnable {
-        clearCommand()
-        FloatingBubbleService.dismissWakePreview()
-        if (started) _status.value = idleStatus()
+        if (started) finish("Terminó el tiempo de escucha. Micrófono apagado.")
     }
 
     override fun onBind(intent: Intent?) = null
@@ -129,12 +162,11 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = kaiContainer.prefs
         if (intent?.action == STOP) {
-            prefs.wakeWordEnabled = false
-            _status.value = "Desactivado"
-            stopSelf()
+            if (_listening.value) finish("Escucha detenida. Micrófono apagado.")
+            else stopSelf()
             return START_NOT_STICKY
         }
-        if (!prefs.wakeWordEnabled) {
+        if (!_listening.value) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -152,16 +184,21 @@ class WakeWordService : Service() {
         }
         if (!supported(this, prefs.allowSystemWakeRecognition)) {
             explainUnavailable(this)
-            prefs.wakeWordEnabled = false
-            stopSelf()
+            finish(_status.value)
             return START_NOT_STICKY
         }
         try {
             localMode = !useSystem && localAvailable(this)
             startForeground(ID, notification())
             started = true
+            keepPanelAfterStop = false
+            deadline = SystemClock.elapsedRealtime() + LISTEN_WINDOW_MS
+            handler.postDelayed(expire, LISTEN_WINDOW_MS)
+            registerScreenOffReceiver(screenOff)
+            screenReceiverRegistered = true
             configureEngine(localMode)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w("MimoVoice", "No se pudo iniciar el servicio de escucha", error)
             fail("Android no permitió iniciar la escucha. Vuelve a activar la voz desde Mimo.")
         }
         return START_NOT_STICKY
@@ -200,7 +237,7 @@ class WakeWordService : Service() {
     }
 
     private fun listen() {
-        if (!started || microphoneHolds.isNotEmpty() || probing) return
+        if (!hasTime() || microphoneHolds.isNotEmpty() || probing) return
         if (kaiContainer.tts.isSpeaking) {
             scheduleListen()
             return
@@ -261,7 +298,12 @@ class WakeWordService : Service() {
         if (startListening) scheduleListen(0)
     }
 
-    private fun wakeIntent() = speechIntent(language, localMode, partial = true)
+    private fun wakeIntent() = speechIntent(language, localMode, partial = true).apply {
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        if (Build.VERSION.SDK_INT >= 33) {
+            putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf("Mimo", "Oye Mimo"))
+        }
+    }
 
     private fun createRecognizer(): SpeechRecognizer {
         val session = if (localMode && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
@@ -271,14 +313,14 @@ class WakeWordService : Service() {
                 if (session !== recognizer) return
                 handler.removeCallbacks(startupTimeout)
                 errors = 0
-                accept(results.transcript(), final = true)
+                accept(results.wakeTranscript(commands.awaitingCommand), final = true)
                 scheduleListen()
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
                 if (session !== recognizer) return
                 handler.removeCallbacks(startupTimeout)
-                accept(partialResults.transcript(), final = false)
+                accept(partialResults.wakeTranscript(commands.awaitingCommand), final = false)
             }
 
             override fun onError(error: Int) {
@@ -304,34 +346,47 @@ class WakeWordService : Service() {
     }
 
     private fun accept(text: String, final: Boolean) {
-        if (microphoneHolds.isNotEmpty() || kaiContainer.tts.isSpeaking) return
+        if (!hasTime() || microphoneHolds.isNotEmpty() || kaiContainer.tts.isSpeaking) return
         when (val update = commands.transcript(text, final)) {
             is WakeCommandSession.Update.Preview -> {
                 _status.value = "Dime qué necesitas…"
-                show(update.text, submit = false)
+                showPreview(update.text)
             }
             WakeCommandSession.Update.AwaitCommand -> {
                 _status.value = "Dime qué necesitas…"
-                show("", submit = false)
+                if (!showPreview("")) return
+                deadline = minOf(deadline, SystemClock.elapsedRealtime() + COMMAND_WINDOW_MS)
                 handler.removeCallbacks(expire)
-                handler.postDelayed(expire, 12_000)
+                handler.postDelayed(expire, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             }
             is WakeCommandSession.Update.Send -> {
-                handler.removeCallbacks(expire)
-                show(update.text, submit = true)
+                destroyRecognizer()
+                if (FloatingBubbleService.showWake(update.text, submit = true)) {
+                    finish("Orden enviada. Micrófono apagado.", keepPanel = true)
+                } else {
+                    fail("No pude enviar la orden desde el panel. El micrófono está apagado.")
+                }
             }
             WakeCommandSession.Update.Dismiss -> FloatingBubbleService.dismissWakePreview()
             null -> Unit
         }
     }
 
-    private fun show(text: String, submit: Boolean) {
-        if (!FloatingBubbleService.showWake(text, submit)) {
-            fail("No se pudo abrir el panel. Revisa el permiso para mostrar Mimo sobre otras apps y reactiva la voz.")
-        }
+    private fun hasTime(): Boolean {
+        if (!started) return false
+        if (SystemClock.elapsedRealtime() < deadline) return true
+        expire.run()
+        return false
+    }
+
+    private fun showPreview(text: String): Boolean {
+        if (FloatingBubbleService.showWake(text, submit = false)) return true
+        fail("No se pudo abrir el panel. Revisa el permiso para mostrar Mimo sobre otras apps.")
+        return false
     }
 
     private fun recognitionError(error: Int) {
+        if (!hasTime()) return
         handler.removeCallbacks(startupTimeout)
         if (commands.utteranceFailed() == WakeCommandSession.Update.Dismiss) FloatingBubbleService.dismissWakePreview()
         when (error) {
@@ -395,19 +450,8 @@ class WakeWordService : Service() {
         fail(reason)
     }
 
-    private fun clearCommand() {
-        handler.removeCallbacks(expire)
-        commands.reset()
-    }
-
-    private fun cancelPendingUtterance() {
-        clearCommand()
-        destroyRecognizer()
-        scheduleListen()
-    }
-
     private fun pauseRecognition() {
-        clearCommand()
+        commands.reset()
         handler.removeCallbacks(restart)
         destroyRecognizer()
     }
@@ -417,26 +461,42 @@ class WakeWordService : Service() {
         finishProbe(startListening = false)
         val session = recognizer
         recognizer = null
-        runCatching { session?.destroy() }
+        if (session != null) {
+            runCatching { session.cancel() }
+            runCatching { session.destroy() }
+        }
     }
 
     private fun fail(reason: String) {
-        _status.value = reason
         Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
-        kaiContainer.prefs.wakeWordEnabled = false
+        finish(reason)
+    }
+
+    private fun finish(reason: String, keepPanel: Boolean = false) {
         started = false
+        keepPanelAfterStop = keepPanel
+        handler.removeCallbacksAndMessages(null)
+        destroyRecognizer()
+        _listening.value = false
+        _status.value = reason
+        if (!keepPanel) FloatingBubbleService.stop(this)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
-        started = false
         handler.removeCallbacksAndMessages(null)
         destroyRecognizer()
-        if (active === this) active = null
-        val prefs = kaiContainer.prefs
-        FloatingBubbleService.stop(this)
-        if (prefs.wakeWordEnabled) _status.value = "Escucha detenida por Android. Abre Mimo para reactivarla."
-        else if (_status.value.startsWith("Escuchando") || _status.value.startsWith("Dime")) _status.value = "Desactivado"
+        if (screenReceiverRegistered) unregisterReceiver(screenOff)
+        if (active === this) {
+            active = null
+            if (started) {
+                _listening.value = false
+                _status.value = "Android detuvo la escucha. Micrófono apagado."
+            }
+            if (!keepPanelAfterStop) FloatingBubbleService.stop(this)
+        }
+        started = false
         super.onDestroy()
     }
 }

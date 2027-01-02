@@ -18,6 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28])
@@ -54,6 +55,16 @@ class SpeechDictationTest {
         cancelled.triggerOnResults(result("Resultado atrasado"))
         assertEquals(listOf("Abre la música"), messages)
         assertTrue(errors.isEmpty())
+
+        dictation.toggle("es-ES", { messages.add(it) }, { errors.add(it) })
+        shadowOf(Looper.getMainLooper()).idle()
+        val stalled = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        assertFalse(dictation.isListening.value)
+        assertTrue(stalled.isDestroyed)
+        assertEquals(1, errors.size)
+        stalled.triggerOnResults(result("Resultado después del cierre"))
+        assertEquals(listOf("Abre la música"), messages)
     }
 
     private fun result(text: String) = Bundle().apply {

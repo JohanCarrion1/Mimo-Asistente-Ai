@@ -61,26 +61,24 @@ de éxito. La confirmación por paso se conserva.
 
 ## Activación por voz y panel temporal
 
-En Android, activa «Activar al decir Mimo» desde Ajustes. Android solicita
+En Android, abre Ajustes y toca «Escuchar Mimo durante 30 s». Android solicita
 permiso para mostrar el panel sobre otras apps, acceso al micrófono y, desde
-Android 13, permiso de notificaciones. La escucha usa un servicio de
-micrófono en primer plano con la acción «Detener» en su notificación.
+Android 13, notificaciones. Puedes detener la escucha desde Ajustes o desde
+su notificación.
 
-Di «Mimo, abre la música» en una sola frase o di «Mimo» y luego dicta la
-orden. El panel aparece al detectar la frase y el texto definitivo se envía al
-terminar de hablar. Si dices solo «Mimo», tienes 12 segundos para dictar la
-orden. El panel se cierra con X o después de 15 segundos sin actividad.
+Di «Mimo, abre la música» o di «Mimo» y luego dicta la orden. El panel aparece
+al detectar la frase y el texto definitivo se envía al terminar de hablar.
+La escucha acaba al enviar la orden, al apagar la pantalla o al agotar el
+tiempo. El panel puede seguir abierto mientras responde.
 
-El botón de micrófono del chat y del panel envía el dictado automáticamente
-al terminar de hablar. Mimo pausa la escucha de la palabra durante el dictado
-manual o mientras procesa la orden.
+El micrófono del chat y el del panel envían el dictado al terminar de hablar.
+Si el motor se queda esperando, Mimo cierra el dictado al agotar el tiempo.
 
 La activación busca una variante de español compatible con el reconocedor,
 independientemente del idioma elegido para las respuestas habladas. Si Android
 informa que falta el modelo local y admite la descarga, Ajustes permite
 solicitarlo. Si falla la escucha local, puedes probar el motor del sistema desde
-la misma pantalla. Ese motor puede procesar audio por Internet. Abre Mimo si
-Android interrumpe la escucha en segundo plano.
+la misma pantalla. Ese motor puede procesar audio por Internet. Si Android interrumpe la escucha, vuelve a iniciarla desde Ajustes.
 
 ## Confirmaciones y herramientas directas
 

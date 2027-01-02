@@ -1,7 +1,9 @@
 package com.kai.app.voice
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -13,24 +15,39 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Owns a single microphone session and delivers its final transcript at most once. */
-class SpeechDictation(private val context: Context) {
+class SpeechDictation(private val context: Context, private val keepWakePanel: Boolean = false) {
     private val handler = Handler(Looper.getMainLooper())
     private val listening = MutableStateFlow(false)
     val isListening = listening.asStateFlow()
     private var recognizer: SpeechRecognizer? = null
     private var completionTimeout: Runnable? = null
+    private var sessionTimeout: Runnable? = null
+    private var pendingStart: Runnable? = null
+    private var screenReceiverRegistered = false
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) cancel()
+        }
+    }
 
     fun toggle(language: String?, onText: (String) -> Unit, onError: (String) -> Unit) {
         val active = recognizer
         if (active != null) {
-            runCatching { active.stopListening() }.onFailure {
+            if (pendingStart != null) {
+                cancel()
+                return
+            }
+            runCatching {
+                active.stopListening()
+                waitForFinal(active, onError)
+            }.onFailure {
                 close(active, cancel = true)
                 onError("No se pudo terminar el dictado.")
             }
             return
         }
 
-        val systemAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+        val systemAvailable = WakeWordService.systemAvailable(context)
         val useLocal = !systemAvailable && WakeWordService.localAvailable(context)
         if (!systemAvailable && !useLocal) {
             onError("El reconocimiento de voz no está disponible en este teléfono.")
@@ -44,7 +61,8 @@ class SpeechDictation(private val context: Context) {
             return
         }
 
-        WakeWordService.pause(this)
+        val wakeWasListening = WakeWordService.listening.value
+        WakeWordService.stop(context, keepPanel = keepWakePanel)
         recognizer = session
         listening.value = true
         fun finishWithError(message: String) {
@@ -53,7 +71,7 @@ class SpeechDictation(private val context: Context) {
             onError(message)
         }
 
-        session.setRecognitionListener(object : RecognitionListener {
+        val listener = object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 if (recognizer !== session) return
                 val text = results.transcript()
@@ -73,11 +91,7 @@ class SpeechDictation(private val context: Context) {
             }
 
             override fun onEndOfSpeech() {
-                if (recognizer !== session) return
-                completionTimeout?.let(handler::removeCallbacks)
-                completionTimeout = Runnable { finishWithError("El motor de voz no devolvió el dictado.") }.also {
-                    handler.postDelayed(it, 8_000)
-                }
+                if (recognizer === session) waitForFinal(session, onError)
             }
 
             override fun onReadyForSpeech(params: Bundle?) = Unit
@@ -86,24 +100,59 @@ class SpeechDictation(private val context: Context) {
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onPartialResults(partialResults: Bundle?) = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        runCatching { session.startListening(speechIntent(language, useLocal, partial = false)) }.onFailure {
-            finishWithError("No se pudo iniciar el micrófono.")
         }
+        runCatching {
+            context.registerScreenOffReceiver(screenOff)
+            screenReceiverRegistered = true
+            session.setRecognitionListener(listener)
+            sessionTimeout = Runnable { finishWithError("Terminó el tiempo del dictado. Micrófono apagado.") }.also {
+                handler.postDelayed(it, 30_000)
+            }
+            val start = Runnable {
+                pendingStart = null
+                if (recognizer === session) {
+                    runCatching { session.startListening(speechIntent(language, useLocal, partial = false)) }
+                        .onFailure { finishWithError("No se pudo iniciar el micrófono.") }
+                }
+            }
+            if (wakeWasListening) {
+                pendingStart = start
+                handler.postDelayed(start, 250)
+            } else {
+                start.run()
+            }
+        }.onFailure { finishWithError("No se pudo iniciar el micrófono.") }
     }
 
     fun cancel() {
         recognizer?.let { close(it, cancel = true) }
     }
 
+    private fun waitForFinal(session: SpeechRecognizer, onError: (String) -> Unit) {
+        completionTimeout?.let(handler::removeCallbacks)
+        completionTimeout = Runnable {
+            if (recognizer === session) {
+                close(session, cancel = true)
+                onError("El motor no terminó el dictado. Micrófono apagado.")
+            }
+        }.also { handler.postDelayed(it, 6_000) }
+    }
+
     private fun close(session: SpeechRecognizer, cancel: Boolean) {
         recognizer = null
         completionTimeout?.let(handler::removeCallbacks)
         completionTimeout = null
+        sessionTimeout?.let(handler::removeCallbacks)
+        sessionTimeout = null
+        pendingStart?.let(handler::removeCallbacks)
+        pendingStart = null
+        if (screenReceiverRegistered) {
+            context.unregisterReceiver(screenOff)
+            screenReceiverRegistered = false
+        }
         listening.value = false
         if (cancel) runCatching { session.cancel() }
         runCatching { session.destroy() }
-        WakeWordService.resume(this)
     }
 }
 
@@ -118,3 +167,10 @@ internal fun speechIntent(language: String?, local: Boolean, partial: Boolean): 
         if (!partial) putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
         if (local) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     }
+
+
+internal fun Context.registerScreenOffReceiver(receiver: BroadcastReceiver) {
+    val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    else registerReceiver(receiver, filter)
+}

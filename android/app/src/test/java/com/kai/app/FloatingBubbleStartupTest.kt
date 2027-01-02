@@ -6,6 +6,8 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import com.kai.app.ui.overlay.FloatingBubbleService
+import com.kai.app.voice.WakeWordService
+import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,7 +21,8 @@ import org.robolectric.shadows.ShadowSettings
 @Config(application = KaiApplication::class, sdk = [28])
 class FloatingBubbleStartupTest {
     @Test fun voiceActivationAttachesPanelWithComposeOwners() {
-        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.wakeWordEnabled = true
+        val app = RuntimeEnvironment.getApplication()
+        WakeWordService.start(app)
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
         try {
@@ -38,13 +41,15 @@ class FloatingBubbleStartupTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(android.view.View.INVISIBLE, view.visibility)
         } finally {
+            WakeWordService.stop(app)
             controller.destroy()
             ShadowSettings.setCanDrawOverlays(false)
             shadowOf(Looper.getMainLooper()).idle()
         }
     }
     @Test fun serviceDoesNotAddAnOverlayByDefault() {
-        (org.robolectric.RuntimeEnvironment.getApplication() as KaiApplication).container.prefs.wakeWordEnabled = true
+        val app = RuntimeEnvironment.getApplication()
+        WakeWordService.start(app)
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(FloatingBubbleService::class.java).create()
         try {
@@ -53,6 +58,7 @@ class FloatingBubbleStartupTest {
             val field = FloatingBubbleService::class.java.getDeclaredField("overlayView").apply { isAccessible = true }
             assertNull(field.get(controller.get()))
         } finally {
+            WakeWordService.stop(app)
             controller.destroy()
             ShadowSettings.setCanDrawOverlays(false)
         }

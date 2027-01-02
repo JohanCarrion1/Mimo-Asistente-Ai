@@ -28,7 +28,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kai.app.MainActivity
 import com.kai.app.R
-import com.kai.app.kaiContainer
+import com.kai.app.voice.WakeWordService
 import kotlinx.coroutines.delay
 
 /** Keeps the voice panel ready without displaying a window until the wake phrase. */
@@ -75,7 +75,7 @@ class FloatingBubbleService : LifecycleService(), SavedStateRegistryOwner, ViewM
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (!kaiContainer.prefs.wakeWordEnabled || !Settings.canDrawOverlays(this) ||
+        if (!WakeWordService.listening.value || !Settings.canDrawOverlays(this) ||
             (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                 this, android.Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED)
@@ -98,9 +98,9 @@ class FloatingBubbleService : LifecycleService(), SavedStateRegistryOwner, ViewM
     private fun presentWake(text: String, submit: Boolean): Boolean {
         if (!Settings.canDrawOverlays(this)) return false
         if (overlayView == null && !attachPanel()) return false
-        controller.showWake(text, submit)
+        val accepted = controller.showWake(text, submit)
         refreshPanel()
-        return true
+        return accepted
     }
 
     private fun attachPanel(): Boolean {
@@ -128,7 +128,11 @@ class FloatingBubbleService : LifecycleService(), SavedStateRegistryOwner, ViewM
                 val thinking by controller.isThinking.collectAsState()
                 val controlling by controller.isControllingScreen.collectAsState()
                 val listening by controller.isListening.collectAsState()
-                LaunchedEffect(open, thinking, controlling, messages.size) { refreshPanel() }
+                val wakeListening by WakeWordService.listening.collectAsState()
+                LaunchedEffect(open, thinking, controlling, messages.size, wakeListening) {
+                    refreshPanel()
+                    if (!open && !wakeListening) stopSelf()
+                }
                 LaunchedEffect(open, thinking, listening, input) {
                     if (open && !thinking && !listening) {
                         delay(15_000)

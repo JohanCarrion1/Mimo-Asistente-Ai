@@ -42,7 +42,7 @@ class OverlayController(private val appContext: Context) {
     private val _input = MutableStateFlow("")
     val input: StateFlow<String> = _input.asStateFlow()
 
-    private val dictation = SpeechDictation(appContext)
+    private val dictation = SpeechDictation(appContext, keepWakePanel = true)
     val isListening = dictation.isListening
 
     private val _isThinking = MutableStateFlow(false)
@@ -75,8 +75,8 @@ class OverlayController(private val appContext: Context) {
         if (!isListening.value) submitText(_input.value, clearInput = true)
     }
 
-    fun showWake(text: String, submit: Boolean) {
-        if (_isThinking.value || isListening.value) return
+    fun showWake(text: String, submit: Boolean): Boolean {
+        if (_isThinking.value || isListening.value) return false
         if (!_isOpen.value) {
             wakePreview = true
             setOpen(true)
@@ -87,10 +87,14 @@ class OverlayController(private val appContext: Context) {
         } else if (wakePreview) {
             _input.value = text
         }
+        return true
     }
 
     fun dismissWakePreview() {
-        if (wakePreview) setOpen(false)
+        if (!wakePreview) return
+        wakePreview = false
+        _input.value = ""
+        setOpen(false)
     }
 
     private fun submitText(input: String, clearInput: Boolean) {

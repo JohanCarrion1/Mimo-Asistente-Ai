@@ -16,17 +16,18 @@ class WakePreferencesTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
     @Before fun reset() { app.getSharedPreferences("kai_prefs", 0).edit().clear().commit() }
     @Test fun upgradeDoesNotEnablePermanentOverlayOrMicrophone() {
-        app.getSharedPreferences("kai_prefs", 0).edit().putBoolean("bubble_always_visible_opt_in_v2", true).commit()
+        app.getSharedPreferences("kai_prefs", 0).edit()
+            .putBoolean("bubble_always_visible_opt_in_v2", true)
+            .putBoolean("wake_word_enabled", true)
+            .commit()
         val prefs = KaiPreferences(app)
-        assertFalse(prefs.wakeWordEnabled)
+        assertFalse(WakeWordService.listening.value)
         assertFalse(prefs.allowSystemWakeRecognition)
         assertFalse(WakeWordService.supported(app))
     }
     @Test fun explicitChoicesPersist() {
         val prefs = KaiPreferences(app)
-        prefs.wakeWordEnabled = true
         prefs.allowSystemWakeRecognition = true
-        assertTrue(KaiPreferences(app).wakeWordEnabled)
         assertTrue(KaiPreferences(app).allowSystemWakeRecognition)
     }
 }

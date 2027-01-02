@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -70,6 +71,8 @@ import com.kai.app.ui.components.SettingsValueItem
 import com.kai.app.voice.WakeWordService
 import com.kai.app.voice.WakeVoiceModel
 import com.kai.app.voice.requestSpanishWakeModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kai.app.ui.theme.KaiBackground
 import com.kai.app.ui.theme.KaiBlue
@@ -104,7 +107,7 @@ fun SettingsScreen(
     var fullVoiceResponses by remember { mutableStateOf(prefs.fullVoiceResponses) }
     var receiveNews by remember { mutableStateOf(prefs.receiveNews) }
     var allowSystemWake by remember { mutableStateOf(prefs.allowSystemWakeRecognition) }
-    var wakeEnabled by remember { mutableStateOf(prefs.wakeWordEnabled) }
+    val wakeEnabled by WakeWordService.listening.collectAsStateWithLifecycle()
     val wakeStatus by WakeWordService.status.collectAsStateWithLifecycle()
     val wakeRecovery by WakeWordService.recovery.collectAsStateWithLifecycle()
     val voiceScope = rememberCoroutineScope()
@@ -116,13 +119,7 @@ fun SettingsScreen(
             WakeWordService.explainUnavailable(context)
             return
         }
-        prefs.wakeWordEnabled = true
-        wakeEnabled = true
-        runCatching { WakeWordService.start(context, useSystem = startWithSystem) }.onFailure {
-            prefs.wakeWordEnabled = false
-            wakeEnabled = false
-            Toast.makeText(context, "Android no permitió iniciar la escucha. Vuelve a intentarlo desde esta pantalla.", Toast.LENGTH_LONG).show()
-        }
+        WakeWordService.start(context, useSystem = startWithSystem)
     }
     val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) enableWake()
@@ -145,7 +142,6 @@ fun SettingsScreen(
             requestWakePermissions()
         }
     }
-    LaunchedEffect(wakeStatus) { wakeEnabled = prefs.wakeWordEnabled }
 
     var showVoiceRecord by remember { mutableStateOf(false) }
     var showVoiceLanguage by remember { mutableStateOf(false) }
@@ -278,10 +274,8 @@ fun SettingsScreen(
             }
 
             SettingsCard {
-                SettingsToggleItem("Activar al decir Mimo", wakeEnabled) { enabled ->
+                SettingsToggleItem("Escuchar «Mimo» durante 30 s", wakeEnabled) { enabled ->
                     if (!enabled) {
-                        wakeEnabled = false
-                        prefs.wakeWordEnabled = false
                         WakeWordService.stop(context)
                     } else {
                         requestWakeActivation()
@@ -293,7 +287,7 @@ fun SettingsScreen(
                     if (!it) WakeWordService.revokeSystemFallback()
                     else if (wakeRecovery?.offerSystem == true) requestWakeActivation(useSystem = true)
                 }
-                Text("Di «Mimo» seguido de tu orden. El panel aparece y la orden se envía al terminar de hablar. Puedes cerrar el panel con X o esperar a que se oculte. La notificación permite detener la escucha. Si habilitas el motor del sistema, este puede procesar audio por Internet.", modifier = Modifier.padding(16.dp))
+                Text("Activa la escucha y di «Mimo» seguido de tu orden. El micrófono se apaga al enviarla, al agotar el tiempo o al pulsar Detener. Si habilitas el motor del sistema, este puede procesar audio por Internet.", modifier = Modifier.padding(16.dp))
                 Text(wakeStatus, modifier = Modifier.padding(16.dp))
                 if (wakeRecovery?.offerSystem == true && !allowSystemWake) {
                     TextButton(onClick = {
@@ -378,6 +372,7 @@ private fun VoiceRecordDialog(onDismiss: () -> Unit) {
     var elapsed by remember { mutableIntStateOf(0) }
     var savedPath by remember { mutableStateOf<String?>(null) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
 
     LaunchedEffect(recording) {
@@ -387,7 +382,35 @@ private fun VoiceRecordDialog(onDismiss: () -> Unit) {
         }
     }
 
-    fun startRecording(): File {
+    fun stopRecording(): Boolean {
+        val rec = recorder ?: return false
+        val file = recordingFile
+        recorder = null
+        recordingFile = null
+        recording = false
+        val saved = runCatching { rec.stop() }.isSuccess
+        runCatching { rec.release() }
+        if (saved) savedPath = file?.absolutePath else file?.delete()
+        return saved
+    }
+
+    fun stopPlayback() {
+        val playback = player
+        player = null
+        runCatching { playback?.release() }
+    }
+
+    fun stopAudio() {
+        stopRecording()
+        stopPlayback()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopAudio() }
+    DisposableEffect(Unit) { onDispose { stopAudio() } }
+
+    fun startRecording() {
+        WakeWordService.stop(context)
+        stopPlayback()
         val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir, "Mimo")
         dir.mkdirs()
         val file = File(dir, "grabacion_${System.currentTimeMillis()}.m4a")
@@ -397,20 +420,33 @@ private fun VoiceRecordDialog(onDismiss: () -> Unit) {
             @Suppress("DEPRECATION")
             MediaRecorder()
         }
-        rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-        rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        rec.setAudioEncodingBitRate(64000)
-        rec.setAudioSamplingRate(44100)
-        rec.setOutputFile(file.absolutePath)
-        rec.prepare()
-        rec.start()
+        try {
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioEncodingBitRate(64000)
+            rec.setAudioSamplingRate(44100)
+            rec.setOutputFile(file.absolutePath)
+            rec.prepare()
+            rec.start()
+        } catch (e: Exception) {
+            runCatching { rec.release() }
+            file.delete()
+            throw e
+        }
         recorder = rec
-        return file
+        recordingFile = file
+        elapsed = 0
+        recording = true
+    }
+
+    fun closeDialog() {
+        stopAudio()
+        onDismiss()
     }
 
     AlertDialog(
-        onDismissRequest = { onDismiss() },
+        onDismissRequest = ::closeDialog,
         title = { Text("Registro de voz", color = Color.White) },
         text = {
             Column {
@@ -426,17 +462,11 @@ private fun VoiceRecordDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 if (recording) {
-                    runCatching { recorder?.stop() }
-                    recorder?.release()
-                    recorder = null
-                    recording = false
-                    Toast.makeText(context, "Grabación guardada", Toast.LENGTH_SHORT).show()
+                    val message = if (stopRecording()) "Grabación guardada" else "La grabación fue demasiado corta."
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 } else {
-                    runCatching {
-                        savedPath = startRecording().absolutePath
-                        recording = true
-                        elapsed = 0
-                    }.onFailure { Toast.makeText(context, "No se pudo grabar", Toast.LENGTH_SHORT).show() }
+                    runCatching { startRecording() }
+                        .onFailure { Toast.makeText(context, "No se pudo grabar", Toast.LENGTH_SHORT).show() }
                 }
             }) {
                 Text(if (recording) "Detener" else "Grabar", color = if (recording) KaiBlue else KaiBlue)
@@ -447,21 +477,20 @@ private fun VoiceRecordDialog(onDismiss: () -> Unit) {
                 TextButton(
                     onClick = {
                         savedPath?.let {
+                            stopPlayback()
+                            val playback = MediaPlayer()
+                            player = playback
                             runCatching {
-                                player?.release()
-                                val mp = MediaPlayer().apply {
-                                    setDataSource(it)
-                                    prepare()
-                                    setOnCompletionListener { mp2 -> mp2.release(); player = null }
-                                }
-                                mp.start()
-                                player = mp
-                            }
+                                playback.setDataSource(it)
+                                playback.prepare()
+                                playback.setOnCompletionListener { if (player === it) stopPlayback() }
+                                playback.start()
+                            }.onFailure { stopPlayback() }
                         }
                     },
-                    enabled = savedPath != null,
+                    enabled = savedPath != null && !recording,
                 ) { Text("Escuchar", color = KaiTextSecondary) }
-                TextButton(onClick = { onDismiss() }) { Text("Cerrar", color = KaiTextMuted) }
+                TextButton(onClick = ::closeDialog) { Text("Cerrar", color = KaiTextMuted) }
             }
         },
         containerColor = KaiSurface,
